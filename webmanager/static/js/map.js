@@ -5,7 +5,7 @@
  */
 
 (function () {
-    window.WORLD_MAP_VERSION = '3.2';
+    window.WORLD_MAP_VERSION = '3.3';
 
     let mapInstance = null;
     let spawnLayer = null;
@@ -1387,22 +1387,38 @@
         if (!p || !mapInstance) return;
 
         cameraActionToken++;
-        suppressMapClickUntil = Date.now() + 650;
+        suppressMapClickUntil = Date.now() + 500;
 
-        const target = gameToLeaflet(p.x, p.z);
+        const target = displayedLatLngMap[portalId] || gameToLeaflet(p.x, p.z);
 
-        // Select the portal and show its card in the directory
+        // Highlight portal and update directory selected panel (no zoom change)
         window.selectPortal(portalId, false);
         pulseMarkerPin(portalId);
 
-        // Smoothly pan to bring the portal into view (preserving current zoom if already zoomed in)
-        const currentZoom = mapInstance.getZoom();
-        const minUsefulZoom = 4.5;
-        if (currentZoom < minUsefulZoom) {
-            mapInstance.flyTo(target, minUsefulZoom, { duration: 0.75, easeLinearity: 0.25 });
-        } else {
-            mapInstance.panTo(target, { animate: true, duration: 0.5 });
+        // Calculate safe right buffer depending on drawer state and canvas resize
+        const canvasEl = document.getElementById('world-map-canvas');
+        const wrapperEl = document.getElementById('map-viewport-wrapper');
+        const drawerEl = document.getElementById('map-portal-drawer');
+        if (canvasEl) void canvasEl.offsetWidth;
+        if (mapInstance) mapInstance.invalidateSize({ pan: false });
+
+        const isDrawerOpen = drawerEl && drawerEl.classList.contains('open');
+        let rightBuffer = 75;
+        if (isDrawerOpen) {
+            const canvasW = canvasEl ? canvasEl.offsetWidth : 0;
+            const wrapperW = wrapperEl ? wrapperEl.offsetWidth : 0;
+            if (canvasW >= wrapperW - 20) {
+                rightBuffer += 330;
+            }
         }
+
+        // Pan map ONLY as much as necessary to bring point inside visible area with buffer off edge
+        mapInstance.panInside(target, {
+            paddingTopLeft: [75, 75],
+            paddingBottomRight: [rightBuffer, 75],
+            animate: true,
+            duration: 0.45
+        });
     };
 
     window.flyToSpawn = function () {
