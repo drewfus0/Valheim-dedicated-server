@@ -32,6 +32,7 @@ _zf = None
 _dem_mmap = None
 _dem_ptr = None
 _bg_bytes = None
+_fog_bytes = None
 _forest_bytes = None
 _mtn_bytes = None
 _water_bytes = None
@@ -58,7 +59,7 @@ def compile_renderer():
 
 def _init_worker():
     global _lib, _zf, _dem_ptr
-    global _bg_bytes, _forest_bytes, _mtn_bytes, _water_bytes, _space_bytes, _lava_bytes, _cloud_bytes
+    global _bg_bytes, _fog_bytes, _forest_bytes, _mtn_bytes, _water_bytes, _space_bytes, _lava_bytes, _cloud_bytes
 
     _lib = ctypes.CDLL(str(SO_PATH))
     _lib.extract_tile_heights.argtypes = [
@@ -72,6 +73,7 @@ def _init_worker():
         ctypes.c_void_p,
         ctypes.c_int,
         ctypes.c_int,
+        ctypes.c_char_p,
         ctypes.c_char_p,
         ctypes.c_char_p,
         ctypes.c_char_p,
@@ -111,6 +113,7 @@ def _render_single_z4_tile(args):
         tile_x,
         tile_z,
         _bg_bytes,
+        _fog_bytes,
         _forest_bytes,
         _mtn_bytes,
         _water_bytes,
@@ -150,7 +153,7 @@ def _downsample_tile(args):
 
 def main():
     global _dem_mmap
-    global _bg_bytes, _forest_bytes, _mtn_bytes, _water_bytes, _space_bytes, _lava_bytes, _cloud_bytes
+    global _bg_bytes, _fog_bytes, _forest_bytes, _mtn_bytes, _water_bytes, _space_bytes, _lava_bytes, _cloud_bytes
 
     if not ZIP_PATH.exists():
         print(f"Error: Map data ZIP not found at {ZIP_PATH}", file=sys.stderr)
@@ -161,6 +164,7 @@ def main():
 
     print("[BuildTiles] Loading extracted authentic game textures...")
     _bg_bytes = Image.open(ASSETS_DIR / "background.png").convert("RGB").tobytes()
+    _fog_bytes = Image.open(ASSETS_DIR / "fog_layer.png").convert("RGB").tobytes()
     _forest_bytes = Image.open(ASSETS_DIR / "forest.png").convert("RGBA").tobytes()
     _mtn_bytes = Image.open(ASSETS_DIR / "mountain.png").convert("RGBA").tobytes()
     _water_bytes = Image.open(ASSETS_DIR / "water.png").convert("RGBA").tobytes()

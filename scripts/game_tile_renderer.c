@@ -26,27 +26,27 @@ static inline uint8_t map_biome_code(uint16_t raw_biome) {
     }
 }
 
-// Biome base colors from Minimap.cs .ctor & GetPixelColor
+// Authentic in-game biome color palette calibrated from Valheim gameplay
 static inline void get_biome_pixel_color(uint16_t biome, float *r, float *g, float *b) {
     switch (biome) {
-        case 1: // Meadows: (0.45, 1.0, 0.43)
-            *r = 0.45f; *g = 1.00f; *b = 0.43f; break;
-        case 2: // Swamp: (0.6, 0.5, 0.5)
-            *r = 0.60f; *g = 0.50f; *b = 0.50f; break;
-        case 4: // Mountain: (1.0, 1.0, 1.0)
-            *r = 1.00f; *g = 1.00f; *b = 1.00f; break;
-        case 8: // Black Forest: (0.0, 0.7, 0.0)
-            *r = 0.00f; *g = 0.70f; *b = 0.00f; break;
-        case 16: // Plains: (1.0, 1.0, 0.2)
-            *r = 1.00f; *g = 1.00f; *b = 0.20f; break;
-        case 32: // Ashlands: (1.0, 0.2, 0.2)
-            *r = 1.00f; *g = 0.20f; *b = 0.20f; break;
-        case 64: // Deep North: (1.0, 1.0, 1.0)
-            *r = 1.00f; *g = 1.00f; *b = 1.00f; break;
-        case 512: // Mistlands: (0.2, 0.2, 0.2)
-            *r = 0.20f; *g = 0.20f; *b = 0.20f; break;
-        default: // Ocean / default: (1.0, 1.0, 1.0)
-            *r = 1.00f; *g = 1.00f; *b = 1.00f; break;
+        case 1: // Meadows: warm golden olive / sage
+            *r = 0.48f; *g = 0.49f; *b = 0.30f; break;
+        case 2: // Swamp: murky peat / charcoal bog
+            *r = 0.30f; *g = 0.28f; *b = 0.23f; break;
+        case 4: // Mountain: granite grey / snow
+            *r = 0.75f; *g = 0.75f; *b = 0.72f; break;
+        case 8: // Black Forest: dark muted mossy olive
+            *r = 0.24f; *g = 0.25f; *b = 0.16f; break;
+        case 16: // Plains: warm straw / golden wheat
+            *r = 0.64f; *g = 0.56f; *b = 0.28f; break;
+        case 32: // Ashlands: volcanic basalt / ember
+            *r = 0.55f; *g = 0.20f; *b = 0.15f; break;
+        case 64: // Deep North: glacial ice / crisp snow
+            *r = 0.82f; *g = 0.84f; *b = 0.88f; break;
+        case 512: // Mistlands: dark slate rock with violet mist
+            *r = 0.26f; *g = 0.24f; *b = 0.28f; break;
+        default: // Ocean / default
+            *r = 0.45f; *g = 0.45f; *b = 0.45f; break;
     }
 }
 
@@ -115,6 +115,7 @@ void render_game_tile_and_telemetry(
     int tile_x,
     int tile_z,
     const uint8_t *bg_tex,     // 256 x 256 x 3
+    const uint8_t *fog_tex,    // 256 x 256 x 3
     const uint8_t *forest_tex, // 512 x 512 x 4
     const uint8_t *mtn_tex,    // 512 x 512 x 4
     const uint8_t *water_tex,  // 256 x 256 x 4
@@ -127,13 +128,10 @@ void render_game_tile_and_telemetry(
     const int N = 1024;
     const int G = 16384;
 
-    // Shader constants from minimap.mat
-    // Normal calculation: _normalWidth = 0.001 in UV units across 24000m = 24m (~16 grid samples)
     const int norm_step = 16;
     const float normal_intensity = 4.0f;
 
-    // Lighting vectors from minimap.mat:
-    // _lightDir = (1.0, -1.9, -1.86) -> light source towards (-1.0, 1.9, 1.86)
+    // Lighting vectors from minimap.mat
     const float l_dx = -1.0f;
     const float l_dy = 1.9f;
     const float l_dz = 1.86f;
@@ -141,10 +139,6 @@ void render_game_tile_and_telemetry(
     const float sdir_x = l_dx / l_len;
     const float sdir_y = l_dy / l_len;
     const float sdir_z = l_dz / l_len;
-
-    const float forest_color_r = 0.9191176f;
-    const float forest_color_g = 0.8217993f;
-    const float forest_color_b = 0.6758218f;
 
     const float water_color_r = 0.8428665f;
     const float water_color_g = 0.9372565f;
@@ -180,18 +174,15 @@ void render_game_tile_and_telemetry(
             float h = *(const float *)(raw + off + 2);
             float forest = *(const float *)(raw + off + 6);
 
-            // Compute world position in meters (center is 0,0)
             float wx = -12000.0f + (gx + 0.5f) * (24000.0f / (float)G);
             float wz = -12000.0f + (gz + 0.5f) * (24000.0f / (float)G);
 
-            // 1. Calculate mask values (Minimap.GetMaskColor)
+            // 1. Mask values (Minimap.GetMaskColor)
             float mask_r = 0.0f;
             float mask_g = 0.0f;
             float mask_b = 0.0f;
 
-            if (h < 30.0f) {
-                // Water
-                // Blue channel has ashlands ocean gradient (close to South/Ashlands)
+            if (h < 29.5f) {
                 if (wz < -4000.0f) {
                     mask_b = clampf((-wz - 4000.0f) / 4000.0f, 0.0f, 1.0f);
                 }
@@ -228,15 +219,13 @@ void render_game_tile_and_telemetry(
                 }
             }
 
-            // N dot L
             float ndotl = norm_r * sdir_x + norm_g * sdir_y + norm_b * sdir_z;
             if (ndotl < 0.0f) ndotl = 0.0f;
 
-            // Direct light: ndotl * _lightColor (1.2)
-            // Ambient light: _ambientLightColor (0.8088, 0.8418, 1.0)
-            float lit_r = 0.8088235f + ndotl * 1.2f;
-            float lit_g = 0.8417851f + ndotl * 1.2f;
-            float lit_b = 1.0000000f + ndotl * 1.2f;
+            // Direct light: ndotl * 0.40f; Ambient light: base ~0.81
+            float lit_r = 0.8088235f + ndotl * 0.40f;
+            float lit_g = 0.8417851f + ndotl * 0.40f;
+            float lit_b = 1.0000000f + ndotl * 0.40f;
 
             float col_r = 0.0f, col_g = 0.0f, col_b = 0.0f;
 
@@ -244,6 +233,13 @@ void render_game_tile_and_telemetry(
                 // ================= WATER BRANCH =================
                 float s_bg[3];
                 sample_tex_bilinear(bg_tex, 256, 256, 3, u * 5.0f, v * 5.0f, s_bg);
+                float s_fog[3];
+                sample_tex_bilinear(fog_tex, 256, 256, 3, u * 5.0f, v * 5.0f, s_fog);
+
+                // Mix background paper with neutral fog layer (50/50)
+                float paper_r = s_fog[0] * 0.5f + s_bg[0] * 0.5f;
+                float paper_g = s_fog[1] * 0.5f + s_bg[1] * 0.5f;
+                float paper_b = s_fog[2] * 0.5f + s_bg[2] * 0.5f;
 
                 float depth_factor = clampf((h - 9.5f) * 0.05f, 0.0f, 1.0f);
                 float shore_band = clampf((h - 29.0f) * -0.07142857f, 0.0f, 1.0f);
@@ -262,42 +258,63 @@ void render_game_tile_and_telemetry(
                 float w_col_g = w_norm_g + (w_ash_g - w_norm_g) * ash_t;
                 float w_col_b = w_norm_b + (w_ash_b - w_norm_b) * ash_t;
 
-                // Base water tinted paper
-                float bw_r = s_bg[0] * w_col_r;
-                float bw_g = s_bg[1] * w_col_g;
-                float bw_b = s_bg[2] * w_col_b;
+                // Base water tinted paper with canvas brightness boost
+                float bw_r = paper_r * w_col_r * 1.28f;
+                float bw_g = paper_g * w_col_g * 1.28f;
+                float bw_b = paper_b * w_col_b * 1.28f;
 
                 // Waves texture sampled at uv * 80.0
                 float s_water[4];
                 sample_tex_bilinear(water_tex, 256, 256, 4, u * 80.0f, v * 80.0f, s_water);
 
                 float wave_alpha = (1.0f - shore_band) * s_water[3];
-                col_r = bw_r * (1.0f - wave_alpha) + s_water[0] * wave_alpha;
-                col_g = bw_g * (1.0f - wave_alpha) + s_water[1] * wave_alpha;
-                col_b = bw_b * (1.0f - wave_alpha) + s_water[2] * wave_alpha;
+                col_r = bw_r * (1.0f - wave_alpha) + (bw_r * 0.70f) * wave_alpha;
+                col_g = bw_g * (1.0f - wave_alpha) + (bw_g * 0.70f) * wave_alpha;
+                col_b = bw_b * (1.0f - wave_alpha) + (bw_b * 0.72f) * wave_alpha;
 
             } else {
                 // ================= LAND BRANCH =================
                 float s_bg[3];
                 sample_tex_bilinear(bg_tex, 256, 256, 3, u * 40.0f, v * 40.0f, s_bg);
 
-                // Desaturate background paper to intensity
                 float max_c = fmaxf(s_bg[0], fmaxf(s_bg[1], s_bg[2]));
                 float min_c = fminf(s_bg[0], fminf(s_bg[1], s_bg[2]));
-                if (max_c - min_c >= 0.0001f) {
-                    s_bg[0] = max_c;
-                    s_bg[1] = max_c;
-                    s_bg[2] = max_c;
-                }
+                float paper_lum = (max_c - min_c >= 0.0001f) ? max_c : s_bg[0];
+                float paper_mod = 0.85f + 0.30f * (paper_lum / 0.56f);
 
                 // Biome base color
                 float bio_r, bio_g, bio_b;
                 get_biome_pixel_color(biome, &bio_r, &bio_g, &bio_b);
 
-                // Multiplied by parchment & boosted by 1.5
-                float land_r = bio_r * s_bg[0] * 1.5f;
-                float land_g = bio_g * s_bg[1] * 1.5f;
-                float land_b = bio_b * s_bg[2] * 1.5f;
+                // Seamless biome boundary blending across 12 grid steps (~17m)
+                const int step = 12;
+                if (tx >= step && tx + step < N && tz >= step && tz + step < N) {
+                    uint16_t b1 = *(const uint16_t *)(raw + ((tx + step) * N + tz) * 10);
+                    uint16_t b2 = *(const uint16_t *)(raw + ((tx - step) * N + tz) * 10);
+                    uint16_t b3 = *(const uint16_t *)(raw + (tx * N + (tz + step)) * 10);
+                    uint16_t b4 = *(const uint16_t *)(raw + (tx * N + (tz - step)) * 10);
+                    if (b1 != biome || b2 != biome || b3 != biome || b4 != biome) {
+                        float c1_r, c1_g, c1_b; get_biome_pixel_color(b1, &c1_r, &c1_g, &c1_b);
+                        float c2_r, c2_g, c2_b; get_biome_pixel_color(b2, &c2_r, &c2_g, &c2_b);
+                        float c3_r, c3_g, c3_b; get_biome_pixel_color(b3, &c3_r, &c3_g, &c3_b);
+                        float c4_r, c4_g, c4_b; get_biome_pixel_color(b4, &c4_r, &c4_g, &c4_b);
+                        bio_r = (bio_r * 2.0f + c1_r + c2_r + c3_r + c4_r) * (1.0f / 6.0f);
+                        bio_g = (bio_g * 2.0f + c1_g + c2_g + c3_g + c4_g) * (1.0f / 6.0f);
+                        bio_b = (bio_b * 2.0f + c1_b + c2_b + c3_b + c4_b) * (1.0f / 6.0f);
+                    }
+                }
+
+                // Open clearing in meadows gets a soft golden highlight
+                if (biome == 1 && forest >= 1.15f) {
+                    float clear_t = clampf((forest - 1.15f) * 2.0f, 0.0f, 1.0f);
+                    bio_r += 0.04f * clear_t;
+                    bio_g += 0.04f * clear_t;
+                    bio_b += 0.01f * clear_t;
+                }
+
+                float land_r = bio_r * paper_mod;
+                float land_g = bio_g * paper_mod;
+                float land_b = bio_b * paper_mod;
 
                 // Ashlands lava overlay
                 if (mask_b > 0.0f) {
@@ -336,13 +353,13 @@ void render_game_tile_and_telemetry(
                 col_g = m_g * lit_g;
                 col_b = m_b * lit_b;
 
-                // Dark coastline edge outline
+                // Coastline edge outline (subtle dark line at water edge)
                 float dist_to_water = fabsf(h - 29.5f);
-                if (dist_to_water < 2.0f) {
-                    float edge_stroke = 1.0f - (dist_to_water / 2.0f);
-                    col_r = col_r * (1.0f - edge_stroke) + 0.02f * edge_stroke;
-                    col_g = col_g * (1.0f - edge_stroke) + 0.01f * edge_stroke;
-                    col_b = col_b * (1.0f - edge_stroke) + 0.01f * edge_stroke;
+                if (dist_to_water < 1.2f) {
+                    float edge_t = 1.0f - (dist_to_water / 1.2f);
+                    col_r = col_r * (1.0f - edge_t * 0.45f) + 0.15f * edge_t * 0.45f;
+                    col_g = col_g * (1.0f - edge_t * 0.45f) + 0.14f * edge_t * 0.45f;
+                    col_b = col_b * (1.0f - edge_t * 0.45f) + 0.12f * edge_t * 0.45f;
                 }
             }
 
@@ -351,15 +368,21 @@ void render_game_tile_and_telemetry(
                 float s_for[4];
                 sample_tex_bilinear(forest_tex, 512, 512, 4, u * 150.0f, v * 150.0f, s_for);
 
-                float fr = s_for[0] * forest_color_r;
-                float fg = s_for[1] * forest_color_g;
-                float fb = s_for[2] * forest_color_b;
+                // Tree tint keeping G >= R so trees never appear brown
+                float tree_lum = (s_for[0] + s_for[1] + s_for[2]) * (1.0f / 3.0f);
+                float t_tint_r = 0.78f * (0.80f + 0.30f * tree_lum);
+                float t_tint_g = 0.85f * (0.80f + 0.30f * tree_lum);
+                float t_tint_b = 0.52f * (0.80f + 0.30f * tree_lum);
 
-                float lit_fr = fr * (1.0f - 0.8f + 0.8f * lit_r);
-                float lit_fg = fg * (1.0f - 0.8f + 0.8f * lit_g);
-                float lit_fb = fb * (1.0f - 0.8f + 0.8f * lit_b);
+                float fr = s_for[0] * t_tint_r;
+                float fg = s_for[1] * t_tint_g;
+                float fb = s_for[2] * t_tint_b;
 
-                float forest_alpha = mask_r * s_for[3];
+                float lit_fr = fr * (0.75f + 0.25f * lit_r);
+                float lit_fg = fg * (0.75f + 0.25f * lit_g);
+                float lit_fb = fb * (0.75f + 0.25f * lit_b);
+
+                float forest_alpha = mask_r * s_for[3] * 0.88f;
                 col_r = col_r * (1.0f - forest_alpha) + lit_fr * forest_alpha;
                 col_g = col_g * (1.0f - forest_alpha) + lit_fg * forest_alpha;
                 col_b = col_b * (1.0f - forest_alpha) + lit_fb * forest_alpha;
