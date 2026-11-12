@@ -31,14 +31,14 @@ static inline void get_biome_pixel_color(uint16_t biome, float *r, float *g, flo
     switch (biome) {
         case 1: // Meadows: warm golden olive / sage
             *r = 0.48f; *g = 0.49f; *b = 0.30f; break;
-        case 2: // Swamp: murky peat / charcoal bog
-            *r = 0.30f; *g = 0.28f; *b = 0.23f; break;
-        case 4: // Mountain: granite grey / snow
-            *r = 0.75f; *g = 0.75f; *b = 0.72f; break;
+        case 2: // Swamp: deep dark earthy peat / chocolate mud
+            *r = 0.19f; *g = 0.14f; *b = 0.12f; break;
+        case 4: // Mountain: warm off-white parchment snow
+            *r = 0.78f; *g = 0.72f; *b = 0.72f; break;
         case 8: // Black Forest: dark muted mossy olive
             *r = 0.24f; *g = 0.25f; *b = 0.16f; break;
-        case 16: // Plains: warm straw / golden wheat
-            *r = 0.64f; *g = 0.56f; *b = 0.28f; break;
+        case 16: // Plains: warm golden tawny ochre savanna
+            *r = 0.36f; *g = 0.27f; *b = 0.20f; break;
         case 32: // Ashlands: volcanic basalt / ember
             *r = 0.55f; *g = 0.20f; *b = 0.15f; break;
         case 64: // Deep North: glacial ice / crisp snow
@@ -233,44 +233,58 @@ void render_game_tile_and_telemetry(
                 // ================= WATER BRANCH =================
                 float s_bg[3];
                 sample_tex_bilinear(bg_tex, 256, 256, 3, u * 5.0f, v * 5.0f, s_bg);
-                float s_fog[3];
-                sample_tex_bilinear(fog_tex, 256, 256, 3, u * 5.0f, v * 5.0f, s_fog);
 
-                // Mix background paper with neutral fog layer (50/50)
-                float paper_r = s_fog[0] * 0.5f + s_bg[0] * 0.5f;
-                float paper_g = s_fog[1] * 0.5f + s_bg[1] * 0.5f;
-                float paper_b = s_fog[2] * 0.5f + s_bg[2] * 0.5f;
+                if (biome == 2) {
+                    // Swamp murky peat bog puddle (matches in-game 71, 57, 57)
+                    float s_water[4];
+                    sample_tex_bilinear(water_tex, 256, 256, 4, u * 80.0f, v * 80.0f, s_water);
+                    float bw_r = s_bg[0] * 0.45f;
+                    float bw_g = s_bg[1] * 0.48f;
+                    float bw_b = s_bg[2] * 0.65f;
+                    float wave_a = s_water[3] * 0.40f;
+                    col_r = bw_r * (1.0f - wave_a) + 0.18f * wave_a;
+                    col_g = bw_g * (1.0f - wave_a) + 0.14f * wave_a;
+                    col_b = bw_b * (1.0f - wave_a) + 0.14f * wave_a;
+                } else {
+                    float s_fog[3];
+                    sample_tex_bilinear(fog_tex, 256, 256, 3, u * 5.0f, v * 5.0f, s_fog);
 
-                float depth_factor = clampf((h - 9.5f) * 0.05f, 0.0f, 1.0f);
-                float shore_band = clampf((h - 29.0f) * -0.07142857f, 0.0f, 1.0f);
+                    // Mix background paper with neutral fog layer (50/50)
+                    float paper_r = s_fog[0] * 0.5f + s_bg[0] * 0.5f;
+                    float paper_g = s_fog[1] * 0.5f + s_bg[1] * 0.5f;
+                    float paper_b = s_fog[2] * 0.5f + s_bg[2] * 0.5f;
 
-                // Water base color
-                float w_norm_r = water_deep_r + (water_color_r - water_deep_r) * depth_factor;
-                float w_norm_g = water_deep_g + (water_color_g - water_deep_g) * depth_factor;
-                float w_norm_b = water_deep_b + (water_color_b - water_deep_b) * depth_factor;
+                    float depth_factor = clampf((h - 9.5f) * 0.05f, 0.0f, 1.0f);
+                    float shore_band = clampf((h - 29.0f) * -0.07142857f, 0.0f, 1.0f);
 
-                float w_ash_r = water_ash_deep_r + (water_ash_r - water_ash_deep_r) * depth_factor;
-                float w_ash_g = water_ash_deep_g + (water_ash_g - water_ash_deep_g) * depth_factor;
-                float w_ash_b = water_ash_deep_b + (water_ash_b - water_ash_deep_b) * depth_factor;
+                    // Water base color
+                    float w_norm_r = water_deep_r + (water_color_r - water_deep_r) * depth_factor;
+                    float w_norm_g = water_deep_g + (water_color_g - water_deep_g) * depth_factor;
+                    float w_norm_b = water_deep_b + (water_color_b - water_deep_b) * depth_factor;
 
-                float ash_t = smoothstepf(0.0f, 1.0f, clampf(mask_b * 20.0f, 0.0f, 1.0f));
-                float w_col_r = w_norm_r + (w_ash_r - w_norm_r) * ash_t;
-                float w_col_g = w_norm_g + (w_ash_g - w_norm_g) * ash_t;
-                float w_col_b = w_norm_b + (w_ash_b - w_norm_b) * ash_t;
+                    float w_ash_r = water_ash_deep_r + (water_ash_r - water_ash_deep_r) * depth_factor;
+                    float w_ash_g = water_ash_deep_g + (water_ash_g - water_ash_deep_g) * depth_factor;
+                    float w_ash_b = water_ash_deep_b + (water_ash_b - water_ash_deep_b) * depth_factor;
 
-                // Base water tinted paper with canvas brightness boost
-                float bw_r = paper_r * w_col_r * 1.28f;
-                float bw_g = paper_g * w_col_g * 1.28f;
-                float bw_b = paper_b * w_col_b * 1.28f;
+                    float ash_t = smoothstepf(0.0f, 1.0f, clampf(mask_b * 20.0f, 0.0f, 1.0f));
+                    float w_col_r = w_norm_r + (w_ash_r - w_norm_r) * ash_t;
+                    float w_col_g = w_norm_g + (w_ash_g - w_norm_g) * ash_t;
+                    float w_col_b = w_norm_b + (w_ash_b - w_norm_b) * ash_t;
 
-                // Waves texture sampled at uv * 80.0
-                float s_water[4];
-                sample_tex_bilinear(water_tex, 256, 256, 4, u * 80.0f, v * 80.0f, s_water);
+                    // Base water tinted paper with canvas brightness boost
+                    float bw_r = paper_r * w_col_r * 1.28f;
+                    float bw_g = paper_g * w_col_g * 1.28f;
+                    float bw_b = paper_b * w_col_b * 1.28f;
 
-                float wave_alpha = (1.0f - shore_band) * s_water[3];
-                col_r = bw_r * (1.0f - wave_alpha) + (bw_r * 0.70f) * wave_alpha;
-                col_g = bw_g * (1.0f - wave_alpha) + (bw_g * 0.70f) * wave_alpha;
-                col_b = bw_b * (1.0f - wave_alpha) + (bw_b * 0.72f) * wave_alpha;
+                    // Waves texture sampled at uv * 80.0
+                    float s_water[4];
+                    sample_tex_bilinear(water_tex, 256, 256, 4, u * 80.0f, v * 80.0f, s_water);
+
+                    float wave_alpha = (1.0f - shore_band) * s_water[3];
+                    col_r = bw_r * (1.0f - wave_alpha) + (bw_r * 0.70f) * wave_alpha;
+                    col_g = bw_g * (1.0f - wave_alpha) + (bw_g * 0.70f) * wave_alpha;
+                    col_b = bw_b * (1.0f - wave_alpha) + (bw_b * 0.72f) * wave_alpha;
+                }
 
             } else {
                 // ================= LAND BRANCH =================
@@ -330,28 +344,26 @@ void render_game_tile_and_telemetry(
                     land_b = land_b * (1.0f - lava_t) + lcol_b * lava_t;
                 }
 
-                // Mountain texture blend
-                float s_mtn[4];
-                sample_tex_bilinear(mtn_tex, 512, 512, 4, u * 70.0f, v * 70.0f, s_mtn);
+                // Mountain texture blend: snow plateau vs steep rock cliffs
+                if (biome == 4 || h > 70.0f) {
+                    float s_mtn[4];
+                    sample_tex_bilinear(mtn_tex, 512, 512, 4, u * 70.0f, v * 70.0f, s_mtn);
+                    float mtn_h_factor = clampf((h - 70.0f) * 0.025f, 0.0f, 1.0f);
+                    // Authentic Unity shader snow slope formula:
+                    float snow_slope = clampf((norm_g - 0.14f) * 6.25f, 0.0f, 1.0f);
+                    float ridge_hatch = clampf((s_mtn[0] - 0.12f) * 2.8f, 0.0f, 1.0f);
+                    float snow_t = snow_slope * ridge_hatch * mtn_h_factor;
 
-                float mtn_t = s_mtn[3] * clampf((h - 70.0f) * 0.04f, 0.0f, 1.0f);
-                float m_r = land_r * (1.0f - mtn_t) + s_mtn[0] * mtn_t;
-                float m_g = land_g * (1.0f - mtn_t) + s_mtn[1] * mtn_t;
-                float m_b = land_b * (1.0f - mtn_t) + s_mtn[2] * mtn_t;
-
-                // Snow peak highlight
-                float snow_slope = clampf((norm_g - 0.14f) * 6.25f, 0.0f, 1.0f);
-                float snow_h = clampf((h - 80.0f) * 0.05f, 0.0f, 1.0f);
-                float lum = clampf((m_r + m_g + m_b) * 0.5f, 0.0f, 1.0f);
-                float snow_factor = fmaxf(snow_h * snow_slope - lum, 0.0f);
-                m_r = m_r * (1.0f - snow_factor) + 0.5f * snow_factor;
-                m_g = m_g * (1.0f - snow_factor) + 0.5f * snow_factor;
-                m_b = m_b * (1.0f - snow_factor) + 0.5f * snow_factor;
+                    // Rock color (0.24, 0.22, 0.23) vs Snow color (0.65, 0.60, 0.60)
+                    land_r = land_r * snow_t + 0.24f * (1.0f - snow_t);
+                    land_g = land_g * snow_t + 0.22f * (1.0f - snow_t);
+                    land_b = land_b * snow_t + 0.23f * (1.0f - snow_t);
+                }
 
                 // Apply terrain lighting
-                col_r = m_r * lit_r;
-                col_g = m_g * lit_g;
-                col_b = m_b * lit_b;
+                col_r = land_r * lit_r;
+                col_g = land_g * lit_g;
+                col_b = land_b * lit_b;
 
                 // Coastline edge outline (subtle dark line at water edge)
                 float dist_to_water = fabsf(h - 29.5f);
@@ -368,11 +380,17 @@ void render_game_tile_and_telemetry(
                 float s_for[4];
                 sample_tex_bilinear(forest_tex, 512, 512, 4, u * 150.0f, v * 150.0f, s_for);
 
-                // Tree tint keeping G >= R so trees never appear brown
-                float tree_lum = (s_for[0] + s_for[1] + s_for[2]) * (1.0f / 3.0f);
-                float t_tint_r = 0.78f * (0.80f + 0.30f * tree_lum);
-                float t_tint_g = 0.85f * (0.80f + 0.30f * tree_lum);
-                float t_tint_b = 0.52f * (0.80f + 0.30f * tree_lum);
+                float t_tint_r, t_tint_g, t_tint_b;
+                if (biome == 16) { // Plains: warm golden-ochre savanna foliage
+                    t_tint_r = 0.88f;
+                    t_tint_g = 0.82f;
+                    t_tint_b = 0.52f;
+                } else { // Meadows & Black Forest: rich olive-moss
+                    float tree_lum = (s_for[0] + s_for[1] + s_for[2]) * (1.0f / 3.0f);
+                    t_tint_r = 0.78f * (0.80f + 0.30f * tree_lum);
+                    t_tint_g = 0.85f * (0.80f + 0.30f * tree_lum);
+                    t_tint_b = 0.52f * (0.80f + 0.30f * tree_lum);
+                }
 
                 float fr = s_for[0] * t_tint_r;
                 float fg = s_for[1] * t_tint_g;
