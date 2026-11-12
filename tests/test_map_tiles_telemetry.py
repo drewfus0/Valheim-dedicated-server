@@ -80,6 +80,39 @@ class TestMapTilesAndTelemetry(unittest.TestCase):
         self.assertIn(".drawer-portal-item.is-selected", style_css)
         self.assertIn(".map-directory-btn.is-open", style_css)
 
+    def test_cartography_extraction_and_fog_png_generation(self):
+        carto_info = map_module.extract_cartography_from_world("TheOneWorld", force_refresh=True)
+        self.assertTrue(carto_info["has_cartography"])
+        self.assertGreater(len(carto_info["pins"]), 100)
+        self.assertIn("boss", carto_info["stats"]["categories"])
+        self.assertIn("fire", carto_info["stats"]["categories"])
+
+        # Test fog PNG generation
+        png_bytes = map_module.get_fog_overlay_png("TheOneWorld")
+        self.assertTrue(png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertGreater(len(png_bytes), 1000)
+
+    def test_layer_toggles_under_fullscreen_in_markup_and_css(self):
+        map_tab = (WEB_DIR / "templates" / "partials" / "map_tab.html").read_text(encoding="utf-8")
+        self.assertIn('id="map-fullscreen-btn"', map_tab)
+        self.assertIn('id="map-fog-tool-btn"', map_tab)
+        self.assertIn('id="map-pins-tool-btn"', map_tab)
+        self.assertIn('id="map-layers-menu-btn"', map_tab)
+        self.assertIn('id="map-layers-flyout"', map_tab)
+        self.assertIn('id="layers-pins-grid"', map_tab)
+
+        style_css = (WEB_DIR / "static" / "css" / "style.css").read_text(encoding="utf-8")
+        self.assertIn(".map-layers-flyout", style_css)
+        self.assertIn(".carto-pin-marker", style_css)
+        self.assertIn(".map-tool-divider", style_css)
+
+        map_js = (WEB_DIR / "static" / "js" / "map.js").read_text(encoding="utf-8")
+        self.assertIn("function renderPins(", map_js)
+        self.assertIn("function buildLayersFlyoutPinsGrid(", map_js)
+        self.assertIn("window.togglePinCategory = function", map_js)
+        self.assertIn("window.toggleAllPinCategories = function", map_js)
+        self.assertIn("window.toggleLayersFlyout = function", map_js)
+
 
 if __name__ == "__main__":
     unittest.main()

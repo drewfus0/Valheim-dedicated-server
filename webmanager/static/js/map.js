@@ -5,14 +5,19 @@
  */
 
 (function () {
-    window.WORLD_MAP_VERSION = '3.3';
+    window.WORLD_MAP_VERSION = '3.4';
 
     let mapInstance = null;
     let spawnLayer = null;
     let tethersLayer = null;
     let portalsLayer = null;
     let linesLayer = null;
+    let fogLayer = null;
+    let pinsLayer = null;
+    let pinCategoryLayers = {};
     let allPortalsData = [];
+    let allPinsData = [];
+    let enabledPinCategories = new Set();
     let currentFilteredPortals = [];
     let portalMarkersMap = {};
     let displayedLatLngMap = {};
@@ -226,6 +231,7 @@
 
         currentMapData = initialData;
         allPortalsData = initialData.portals || [];
+        allPinsData = initialData.pins || [];
         currentFilteredPortals = allPortalsData;
         currentlySelectedPortal = null;
         currentlyHoveredPortal = null;
@@ -269,10 +275,18 @@
             updateWhenIdle: false
         }).addTo(mapInstance);
 
-        // 3. Setup Layers (tethers underneath lines & pins)
+        // 3. Setup Layers (fog overlay, tethers, routes, portals, cartography pins, spawn)
+        const fogBounds = [[-73.728, -73.728], [6217.728, 6217.728]];
+        const fogUrl = initialData.fog_url || '/api/map/fog.png?v=3';
+        fogLayer = L.imageOverlay(fogUrl, fogBounds, {
+            opacity: 0.88,
+            interactive: false
+        }).addTo(mapInstance);
+
         tethersLayer = L.layerGroup().addTo(mapInstance);
         linesLayer = L.layerGroup().addTo(mapInstance);
         portalsLayer = L.layerGroup().addTo(mapInstance);
+        pinsLayer = L.layerGroup().addTo(mapInstance);
         spawnLayer = L.layerGroup().addTo(mapInstance);
 
         // 4. Calibrate dynamic minZoom so whole map always fits any viewport
@@ -282,9 +296,10 @@
         const spawnPos = gameToLeaflet(initialData.spawn.x, initialData.spawn.z);
         mapInstance.setView(spawnPos, 2.0);
 
-        // 6. Render POIs
+        // 6. Render POIs & Cartography Pins
         renderSpawn(initialData.spawn);
         renderPortals(allPortalsData);
+        renderPins(allPinsData);
 
         // 7. Live Coordinates HUD on Mouse Move & Zoom Change
         mapInstance.on('mousemove', function (e) {
@@ -1563,31 +1578,258 @@
         window.applyMapFilters();
     };
 
+    function syncPinsButtonState() {
+        const topCb = document.getElementById('toggle-layer-pins');
+        const toolBtn = document.getElementById('map-pins-tool-btn');
+        const allBtn = document.getElementById('toggle-all-pins-text-btn');
+        const hasAnyPins = enabledPinCategories.size > 0 && mapInstance && mapInstance.hasLayer(pinsLayer);
+
+        if (toolBtn) toolBtn.classList.toggle('active', Boolean(hasAnyPins));
+        if (topCb) topCb.checked = Boolean(hasAnyPins);
+        if (allBtn) allBtn.textContent = enabledPinCategories.size > 0 ? 'All Off' : 'All On';
+    }
+
+    function renderPins(pins) {
+        if (!pinsLayer) return;
+        pinsLayer.clearLayers();
+        pinCategoryLayers = {};
+        enabledPinCategories.clear();
+
+        if (!Array.isArray(pins) || pins.length === 0) {
+            const countBadge = document.getElementById('top-pins-count');
+            if (countBadge) countBadge.textContent = '0';
+            return;
+        }
+
+        // Discover and categorize pins
+        const catMap = {};
+        pins.forEach(pin => {
+            const cat = pin.category || 'pin';
+            if (!catMap[cat]) {
+                catMap[cat] = {
+                    name: pin.type_name || cat,
+                    icon: pin.icon || '📍',
+                    color: pin.color || '#a855f7',
+                    pins: []
+                };
+            }
+            catMap[cat].pins.push(pin);
+        });
+
+        // Initialize sub layer groups for each category
+        Object.keys(catMap).forEach(cat => {
+            const group = L.layerGroup();
+            pinCategoryLayers[cat] = group;
+            pinsLayer.addLayer(group);
+            enabledPinCategories.add(cat);
+        });
+
+        // Populate pins into their respective category layer
+        pins.forEach(pin => {
+            const latlng = gameToLeaflet(pin.x, pin.z);
+            const iconHtml = `
+                <div class="carto-pin-marker ${pin.checked ? 'is-checked' : ''}" style="--pin-color: ${pin.color};">
+                    <div class="carto-pin-badge">${pin.icon}</div>
+                    <span class="carto-pin-label">${escapeHtml(pin.name)}</span>
+                </div>
+            `;
+            const markerIcon = L.divIcon({
+                className: 'custom-carto-pin-wrap',
+                html: iconHtml,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12]
+            });
+
+            const marker = L.marker(latlng, { icon: markerIcon });
+
+            const authorHtml = pin.author
+                ? `<span style="color: ${pin.author_color || 'var(--text-primary)'}; font-weight: 600;">${pin.author_avatar || '🛡️'} ${escapeHtml(pin.author)}</span>`
+                : '<span style="color: var(--text-muted);">Viking</span>';
+
+            const popupHtml = `
+                <div style="font-family: var(--font-sans); color: var(--text-primary); min-width: 190px; padding: 2px;">
+                    <div style="display: flex; align-items: center; gap: 0.45rem; font-weight: 700; font-size: 0.95rem; margin-bottom: 0.35rem;">
+                        <span style="font-size: 1.1rem;">${pin.icon}</span>
+                        <span>${escapeHtml(pin.name)}</span>
+                        ${pin.checked ? '<span style="color:#ef4444; font-size:0.75rem; font-weight:bold;">(Checked)</span>' : ''}
+                    </div>
+                    <div style="font-size: 0.78rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 0.25rem;">
+                        <div>Type: <strong style="color:${pin.color}">${escapeHtml(pin.type_name)}</strong></div>
+                        <div>Coordinates: <strong>${pin.x}, ${pin.z}</strong> <span style="opacity:0.65;">(${pin.y}m)</span></div>
+                        <div>Biome: <strong>${pin.biome_icon || '🌲'} ${escapeHtml(pin.biome || 'Midgard')}</strong></div>
+                        <div>Discovered by: ${authorHtml}</div>
+                    </div>
+                </div>
+            `;
+            marker.bindPopup(popupHtml);
+
+            const cat = pin.category || 'pin';
+            if (pinCategoryLayers[cat]) {
+                pinCategoryLayers[cat].addLayer(marker);
+            }
+        });
+
+        const countBadge = document.getElementById('top-pins-count');
+        if (countBadge) countBadge.textContent = String(pins.length);
+
+        buildLayersFlyoutPinsGrid(catMap);
+        syncPinsButtonState();
+    }
+
+    function buildLayersFlyoutPinsGrid(catMap) {
+        const gridEl = document.getElementById('layers-pins-grid');
+        if (!gridEl) return;
+        gridEl.innerHTML = '';
+
+        const order = { boss: 1, fire: 2, house: 3, hammer: 4, pin: 5, portal: 6, hildir: 7, death: 8 };
+        const catKeys = Object.keys(catMap).sort((a, b) => (order[a] || 99) - (order[b] || 99));
+
+        catKeys.forEach(cat => {
+            const info = catMap[cat];
+            const isChecked = enabledPinCategories.has(cat);
+            const label = document.createElement('label');
+            label.className = 'layer-flyout-item';
+            label.title = `Toggle ${info.name} discovery pins`;
+            label.innerHTML = `
+                <input type="checkbox" id="flyout-pin-${cat}" ${isChecked ? 'checked' : ''} onchange="togglePinCategory('${cat}')">
+                <span class="flyout-item-label" style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+                    <span>${info.icon} ${escapeHtml(info.name)}</span>
+                    <span class="badge" style="font-size: 0.65rem; background: rgba(255,255,255,0.08);">${info.pins.length}</span>
+                </span>
+            `;
+            gridEl.appendChild(label);
+        });
+    }
+
+    window.togglePinCategory = function (category) {
+        const checkbox = document.getElementById(`flyout-pin-${category}`);
+        const shouldShow = checkbox ? checkbox.checked : !enabledPinCategories.has(category);
+
+        const group = pinCategoryLayers[category];
+        if (group && pinsLayer) {
+            if (shouldShow) {
+                if (!pinsLayer.hasLayer(group)) pinsLayer.addLayer(group);
+                enabledPinCategories.add(category);
+            } else {
+                if (pinsLayer.hasLayer(group)) pinsLayer.removeLayer(group);
+                enabledPinCategories.delete(category);
+            }
+        }
+        if (checkbox) checkbox.checked = shouldShow;
+        syncPinsButtonState();
+    };
+
+    window.toggleAllPinCategories = function () {
+        const anyOn = enabledPinCategories.size > 0;
+        const targetState = !anyOn;
+
+        Object.keys(pinCategoryLayers).forEach(cat => {
+            const group = pinCategoryLayers[cat];
+            const cb = document.getElementById(`flyout-pin-${cat}`);
+            if (cb) cb.checked = targetState;
+            if (targetState) {
+                if (!pinsLayer.hasLayer(group)) pinsLayer.addLayer(group);
+                enabledPinCategories.add(cat);
+            } else {
+                if (pinsLayer.hasLayer(group)) pinsLayer.removeLayer(group);
+                enabledPinCategories.delete(cat);
+            }
+        });
+
+        syncPinsButtonState();
+    };
+
+    window.toggleLayersFlyout = function (force) {
+        const flyout = document.getElementById('map-layers-flyout');
+        const btn = document.getElementById('map-layers-menu-btn');
+        if (!flyout) return;
+        const shouldOpen = force !== undefined ? Boolean(force) : !flyout.classList.contains('open');
+        flyout.classList.toggle('open', shouldOpen);
+        if (btn) btn.classList.toggle('is-open', shouldOpen);
+    };
+
+    // Close layers flyout on outside click
+    document.addEventListener('click', function (e) {
+        const flyout = document.getElementById('map-layers-flyout');
+        const btn = document.getElementById('map-layers-menu-btn');
+        if (!flyout || !flyout.classList.contains('open')) return;
+        if (!flyout.contains(e.target) && !btn.contains(e.target)) {
+            flyout.classList.remove('open');
+            if (btn) btn.classList.remove('is-open');
+        }
+    });
+
     window.toggleMapLayer = function (layerName) {
         if (!mapInstance) return;
-        if (layerName === 'spawn') {
-            const checkbox = document.getElementById('toggle-layer-spawn');
-            if (checkbox && checkbox.checked) {
+
+        if (layerName === 'fog') {
+            if (!fogLayer) return;
+            const topCb = document.getElementById('toggle-layer-fog');
+            const flyoutCb = document.getElementById('flyout-layer-fog');
+            const toolBtn = document.getElementById('map-fog-tool-btn');
+            const isVisible = mapInstance.hasLayer(fogLayer);
+            const newState = !isVisible;
+
+            if (newState) {
+                fogLayer.addTo(mapInstance);
+            } else {
+                mapInstance.removeLayer(fogLayer);
+            }
+            if (topCb) topCb.checked = newState;
+            if (flyoutCb) flyoutCb.checked = newState;
+            if (toolBtn) toolBtn.classList.toggle('active', newState);
+        } else if (layerName === 'pins') {
+            if (!pinsLayer) return;
+            const topCb = document.getElementById('toggle-layer-pins');
+            const toolBtn = document.getElementById('map-pins-tool-btn');
+            const isVisible = mapInstance.hasLayer(pinsLayer);
+            const newState = !isVisible;
+
+            if (newState) {
+                pinsLayer.addTo(mapInstance);
+            } else {
+                mapInstance.removeLayer(pinsLayer);
+            }
+            if (topCb) topCb.checked = newState;
+            if (toolBtn) toolBtn.classList.toggle('active', newState);
+        } else if (layerName === 'spawn') {
+            const topCb = document.getElementById('toggle-layer-spawn');
+            const flyoutCb = document.getElementById('flyout-layer-spawn');
+            const isVisible = mapInstance.hasLayer(spawnLayer);
+            const newState = !isVisible;
+            if (newState) {
                 if (!mapInstance.hasLayer(spawnLayer)) spawnLayer.addTo(mapInstance);
             } else {
                 if (mapInstance.hasLayer(spawnLayer)) mapInstance.removeLayer(spawnLayer);
             }
+            if (topCb) topCb.checked = newState;
+            if (flyoutCb) flyoutCb.checked = newState;
         } else if (layerName === 'portals') {
-            const checkbox = document.getElementById('toggle-layer-portals');
-            if (checkbox && checkbox.checked) {
-                if (!mapInstance.hasLayer(tethersLayer)) tethersLayer.addTo(mapInstance);
+            const topCb = document.getElementById('toggle-layer-portals');
+            const flyoutCb = document.getElementById('flyout-layer-portals');
+            const isVisible = mapInstance.hasLayer(portalsLayer);
+            const newState = !isVisible;
+            if (newState) {
+                if (tethersLayer && !mapInstance.hasLayer(tethersLayer)) tethersLayer.addTo(mapInstance);
                 if (!mapInstance.hasLayer(portalsLayer)) portalsLayer.addTo(mapInstance);
             } else {
-                if (mapInstance.hasLayer(tethersLayer)) mapInstance.removeLayer(tethersLayer);
+                if (tethersLayer && mapInstance.hasLayer(tethersLayer)) mapInstance.removeLayer(tethersLayer);
                 if (mapInstance.hasLayer(portalsLayer)) mapInstance.removeLayer(portalsLayer);
             }
+            if (topCb) topCb.checked = newState;
+            if (flyoutCb) flyoutCb.checked = newState;
         } else if (layerName === 'lines') {
-            const checkbox = document.getElementById('toggle-layer-lines');
-            if (checkbox && checkbox.checked) {
+            const topCb = document.getElementById('toggle-layer-lines');
+            const flyoutCb = document.getElementById('flyout-layer-lines');
+            const isVisible = mapInstance.hasLayer(linesLayer);
+            const newState = !isVisible;
+            if (newState) {
                 if (!mapInstance.hasLayer(linesLayer)) linesLayer.addTo(mapInstance);
             } else {
                 if (mapInstance.hasLayer(linesLayer)) mapInstance.removeLayer(linesLayer);
             }
+            if (topCb) topCb.checked = newState;
+            if (flyoutCb) flyoutCb.checked = newState;
         }
     };
 

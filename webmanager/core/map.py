@@ -1,8 +1,10 @@
+import gzip
 import json
 import os
 import re
 import struct
 import threading
+import zlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -59,10 +61,56 @@ DEFAULT_SPAWN = {
     "py": round(MAP_CENTER_Y - 36.0 * MAP_SCALE, 1),
 }
 
+# Cartography Table hashes and metadata
+CARTO_TABLE_HASH = struct.pack("<i", -164515435)  # GetStableHashCode("piece_cartographytable")
+ZDO_DATA_HASH = struct.pack("<i", 2619694)        # GetStableHashCode("data")
+
+VALHEIM_PIN_NAMES = {
+    "$enemy_eikthyr": "Eikthyr",
+    "$enemy_gdking": "The Elder",
+    "$enemy_bonemass": "Bonemass",
+    "$enemy_dragon": "Moder",
+    "$enemy_moder": "Moder",
+    "$enemy_goblinking": "Yagluth",
+    "$enemy_yagluth": "Yagluth",
+    "$enemy_seekerqueen": "The Queen",
+    "$enemy_fader": "Fader",
+    "$location_forestcrypt": "Burial Chambers",
+    "$location_sunken_crypt": "Sunken Crypt",
+    "$location_mountain_cave": "Frost Cave",
+    "$location_hildir_camp": "Hildir's Camp",
+    "$location_haldor_camp": "Haldor the Trader",
+    "$location_bogwitch": "The Bog Witch",
+}
+
+PIN_TYPE_META = {
+    0: {"name": "Campfire", "category": "fire", "icon": "🔥", "color": "#f97316"},
+    1: {"name": "Home / Base", "category": "house", "icon": "🏠", "color": "#38bdf8"},
+    2: {"name": "Workbench", "category": "hammer", "icon": "🔨", "color": "#fbbf24"},
+    3: {"name": "Marker", "category": "pin", "icon": "📍", "color": "#a855f7"},
+    4: {"name": "Tombstone", "category": "death", "icon": "☠️", "color": "#ef4444"},
+    5: {"name": "Bed", "category": "house", "icon": "🛏️", "color": "#ec4899"},
+    6: {"name": "Portal", "category": "portal", "icon": "🌀", "color": "#06b6d4"},
+    7: {"name": "Shout", "category": "pin", "icon": "📢", "color": "#eab308"},
+    9: {"name": "Boss Altar", "category": "boss", "icon": "💀", "color": "#f43f5e"},
+    14: {"name": "Smouldering Tomb", "category": "hildir", "icon": "📦", "color": "#818cf8"},
+    15: {"name": "Howling Cavern", "category": "hildir", "icon": "📦", "color": "#818cf8"},
+    16: {"name": "Sealed Tower", "category": "hildir", "icon": "📦", "color": "#818cf8"},
+    17: {"name": "Rune Stone", "category": "pin", "icon": "🪨", "color": "#94a3b8"},
+}
+
 _MAP_CACHE_LOCK = threading.RLock()
 _CACHED_MAP_DATA: Optional[Dict[str, Any]] = None
 _CACHED_MTIME: Optional[float] = None
 _CACHED_WORLD: Optional[str] = None
+
+_CARTO_CACHE_LOCK = threading.RLock()
+_CACHED_CARTO_PINS: List[Dict[str, Any]] = []
+_CACHED_CARTO_STATS: Dict[str, Any] = {}
+_CACHED_CARTO_MASK: Optional[bytes] = None
+_CACHED_FOG_PNG: Optional[bytes] = None
+_CACHED_CARTO_MTIME: Optional[float] = None
+_CACHED_CARTO_WORLD: Optional[str] = None
 
 
 def game_to_map_pixel(x: float, z: float) -> Tuple[float, float]:
@@ -328,8 +376,243 @@ def sample_terrain_at(x: float, z: float) -> Dict[str, Any]:
     }
 
 
+def read_zpackage_string(buf: bytes, pos: int) -> Tuple[str, int]:
+    """Read a 7-bit variable-length encoded UTF-8 string from a Valheim ZPackage byte buffer."""
+    length = 0
+    shift = 0
+    while pos < len(buf):
+        b = buf[pos]
+        pos += 1
+        length |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            break
+        shift += 7
+    if pos + length > len(buf):
+        return "", pos
+    s = buf[pos : pos + length].decode("utf-8", errors="replace")
+    return s, pos + length
+
+
+def extract_cartography_from_world(world_name: Optional[str] = None, force_refresh: bool = False) -> Dict[str, Any]:
+    """Scan world chunk data for cartography table ZDO, extract shared exploration mask and pins."""
+    global _CACHED_CARTO_PINS, _CACHED_CARTO_STATS, _CACHED_CARTO_MASK, _CACHED_FOG_PNG, _CACHED_CARTO_MTIME, _CACHED_CARTO_WORLD
+
+    if not world_name:
+        world_name = get_active_world_name()
+
+    chunked_dir = WORLD_SAVE_DIR / "worlds_local" / world_name
+    if not chunked_dir.exists():
+        return {"has_cartography": False, "pins": [], "stats": {"total_pins": 0, "categories": {}, "explored_pct": 0.0}, "mask": None}
+
+    chunks = sorted(chunked_dir.glob("*.chunk"), key=lambda p: p.stat().st_mtime, reverse=True)
+    carto_chunk = None
+    carto_mtime = 0.0
+
+    for cf in chunks:
+        try:
+            if cf.stat().st_size < 100:
+                continue
+            with open(cf, "rb") as fp:
+                buf = fp.read()
+                if CARTO_TABLE_HASH in buf and ZDO_DATA_HASH in buf:
+                    carto_chunk = cf
+                    carto_mtime = cf.stat().st_mtime
+                    break
+        except Exception:
+            continue
+
+    with _CARTO_CACHE_LOCK:
+        if not force_refresh and _CACHED_CARTO_WORLD == world_name and _CACHED_CARTO_MTIME == carto_mtime and _CACHED_CARTO_MTIME is not None:
+            return {
+                "has_cartography": bool(_CACHED_CARTO_MASK),
+                "pins": _CACHED_CARTO_PINS,
+                "stats": _CACHED_CARTO_STATS,
+                "mask": _CACHED_CARTO_MASK,
+            }
+
+        if not carto_chunk:
+            _CACHED_CARTO_PINS = []
+            _CACHED_CARTO_STATS = {"total_pins": 0, "categories": {}, "explored_pct": 0.0}
+            _CACHED_CARTO_MASK = None
+            _CACHED_FOG_PNG = None
+            _CACHED_CARTO_MTIME = 0.0
+            _CACHED_CARTO_WORLD = world_name
+            return {"has_cartography": False, "pins": [], "stats": _CACHED_CARTO_STATS, "mask": None}
+
+        try:
+            with open(carto_chunk, "rb") as fp:
+                chunk_data = fp.read()
+
+            idx = chunk_data.find(CARTO_TABLE_HASH)
+            if idx == -1:
+                return {"has_cartography": False, "pins": [], "stats": {"total_pins": 0, "categories": {}, "explored_pct": 0.0}, "mask": None}
+
+            data_idx = chunk_data.find(ZDO_DATA_HASH, idx, idx + 500000)
+            if data_idx == -1:
+                return {"has_cartography": False, "pins": [], "stats": {"total_pins": 0, "categories": {}, "explored_pct": 0.0}, "mask": None}
+
+            payload_len = struct.unpack("<i", chunk_data[data_idx + 4 : data_idx + 8])[0]
+            raw_payload = chunk_data[data_idx + 8 : data_idx + 8 + payload_len]
+
+            decompressed = gzip.decompress(raw_payload)
+            version, exp_len = struct.unpack("<ii", decompressed[:8])
+            mask = decompressed[8 : 8 + exp_len]
+
+            explored_count = sum(1 for b in mask if b != 0)
+            explored_pct = round((explored_count / len(mask)) * 100.0, 1)
+
+            offset = 8 + exp_len
+            pin_count = struct.unpack("<i", decompressed[offset : offset + 4])[0]
+            offset += 4
+
+            pins = []
+            category_counts: Dict[str, int] = {}
+
+            for pin_idx in range(pin_count):
+                if offset >= len(decompressed):
+                    break
+                owner_id = struct.unpack("<q", decompressed[offset : offset + 8])[0]
+                offset += 8
+                raw_name, offset = read_zpackage_string(decompressed, offset)
+                x, y, z = struct.unpack("<fff", decompressed[offset : offset + 12])
+                offset += 12
+                ptype = struct.unpack("<i", decompressed[offset : offset + 4])[0]
+                offset += 4
+                checked = bool(decompressed[offset])
+                offset += 1
+                author_raw = ""
+                if version >= 3:
+                    author_raw, offset = read_zpackage_string(decompressed, offset)
+
+                clean_name = VALHEIM_PIN_NAMES.get(raw_name)
+                if not clean_name:
+                    if raw_name.startswith("$"):
+                        clean_name = raw_name[1:].replace("_", " ").title()
+                    else:
+                        clean_name = raw_name.strip()
+
+                meta = PIN_TYPE_META.get(ptype, {"name": "Marker", "category": "pin", "icon": "📍", "color": "#a855f7"})
+                if not clean_name:
+                    clean_name = meta["name"]
+
+                category = meta["category"]
+                category_counts[category] = category_counts.get(category, 0) + 1
+
+                author_steam = author_raw.replace("Steam_", "")
+                author_name = PLAYER_TRACKER.steam_id_to_player.get(author_steam, author_raw or "Viking")
+                player_style = PLAYER_TRACKER.get_player_style(author_name)
+
+                px, py = game_to_map_pixel(x, z)
+                terrain = sample_terrain_at(x, z)
+
+                pins.append({
+                    "id": f"pin_{pin_idx}",
+                    "name": clean_name,
+                    "raw_name": raw_name,
+                    "x": round(x, 1),
+                    "y": round(y, 1),
+                    "z": round(z, 1),
+                    "px": px,
+                    "py": py,
+                    "type": ptype,
+                    "type_name": meta["name"],
+                    "category": category,
+                    "icon": meta["icon"],
+                    "color": meta["color"],
+                    "checked": checked,
+                    "owner": owner_id,
+                    "author": author_name,
+                    "author_steam": author_steam,
+                    "author_color": player_style["color"],
+                    "author_avatar": player_style["avatar"],
+                    "biome": terrain["biome"],
+                    "biome_icon": terrain["biome_icon"],
+                })
+
+            stats = {
+                "total_pins": len(pins),
+                "categories": category_counts,
+                "explored_pct": explored_pct,
+                "explored_pixels": explored_count,
+                "chunk_file": carto_chunk.name,
+            }
+
+            _CACHED_CARTO_PINS = pins
+            _CACHED_CARTO_STATS = stats
+            _CACHED_CARTO_MASK = mask
+            _CACHED_FOG_PNG = None
+            _CACHED_CARTO_MTIME = carto_mtime
+            _CACHED_CARTO_WORLD = world_name
+
+            return {
+                "has_cartography": True,
+                "pins": pins,
+                "stats": stats,
+                "mask": mask,
+            }
+        except Exception as e:
+            print(f"[Map] Error extracting cartography table: {e}")
+            return {"has_cartography": False, "pins": [], "stats": {"total_pins": 0, "categories": {}, "explored_pct": 0.0}, "mask": None}
+
+
+def get_fog_overlay_png(world_name: Optional[str] = None) -> bytes:
+    """Generate or retrieve cached 1024x1024 anti-aliased Fog of War PNG overlay for the Leaflet map."""
+    global _CACHED_FOG_PNG
+    with _CARTO_CACHE_LOCK:
+        if _CACHED_FOG_PNG:
+            return _CACHED_FOG_PNG
+
+        carto_data = extract_cartography_from_world(world_name)
+        mask = carto_data.get("mask")
+        if not mask or len(mask) != 4194304:
+            # 1x1 empty transparent PNG fallback
+            return b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+
+        W, H = 1024, 1024
+        raw_rgba = bytearray(W * H * 4)
+        fog_r, fog_g, fog_b = 9, 13, 22
+        base_alpha = 220
+
+        idx = 0
+        for out_y in range(H):
+            # In Leaflet imageOverlay, row 0 is top (North, high z), row H-1 is bottom (South, low z).
+            # In Valheim mask, row 0 is South, row 2047 is North.
+            in_y0 = 2047 - (out_y * 2)
+            in_y1 = max(0, in_y0 - 1)
+            row0 = in_y0 * 2048
+            row1 = in_y1 * 2048
+            for out_x in range(W):
+                in_x0 = out_x * 2
+                in_x1 = in_x0 + 1
+                cnt = mask[row0 + in_x0] + mask[row0 + in_x1] + mask[row1 + in_x0] + mask[row1 + in_x1]
+                if cnt < 4:
+                    alpha = int(base_alpha * (4 - cnt) / 4.0)
+                    raw_rgba[idx] = fog_r
+                    raw_rgba[idx + 1] = fog_g
+                    raw_rgba[idx + 2] = fog_b
+                    raw_rgba[idx + 3] = alpha
+                idx += 4
+
+        raw_data = bytearray()
+        row_bytes = W * 4
+        for y in range(H):
+            raw_data.append(0)
+            start = y * row_bytes
+            raw_data.extend(raw_rgba[start : start + row_bytes])
+
+        def chunk(tag: bytes, data: bytes) -> bytes:
+            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+        ihdr = struct.pack(">IIBBBBB", W, H, 8, 6, 0, 0, 0)
+        idat = zlib.compress(bytes(raw_data), level=4)
+        png_bytes = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+
+        _CACHED_FOG_PNG = png_bytes
+        return png_bytes
+
+
 def get_world_map_data(world_name: Optional[str] = None, force_refresh: bool = False) -> Dict[str, Any]:
-    """Retrieve complete world map dataset including spawn, portals, and telemetry."""
+    """Retrieve complete world map dataset including spawn, portals, cartography pins, and telemetry."""
     global _CACHED_MAP_DATA, _CACHED_MTIME, _CACHED_WORLD
 
     if not world_name:
@@ -356,6 +639,11 @@ def get_world_map_data(world_name: Optional[str] = None, force_refresh: bool = F
         solo_count = sum(1 for p in portals if not p["linked"])
         unique_tags = len({p["tag"].lower() for p in portals})
 
+        carto_info = extract_cartography_from_world(world_name, force_refresh=force_refresh)
+        pins = carto_info.get("pins", [])
+        has_carto = carto_info.get("has_cartography", False)
+        carto_stats = carto_info.get("stats", {})
+
         data = {
             "world_name": world_name,
             "seed": "6d8gTfltRB",
@@ -376,13 +664,19 @@ def get_world_map_data(world_name: Optional[str] = None, force_refresh: bool = F
             "tile_size": 1024,
             "max_native_zoom": 4,
             "telemetry_url": "/static/img/tiles/telemetry_1024.bin",
+            "fog_url": "/api/map/fog.png?v=3",
             "image_url": "/static/img/world_map.webp",
+            "has_cartography": has_carto,
+            "cartography_stats": carto_stats,
+            "pins": pins,
             "portals": portals,
             "stats": {
                 "total_portals": len(portals),
                 "linked_portals": linked_count,
                 "solo_portals": solo_count,
                 "unique_tags": unique_tags,
+                "total_pins": len(pins),
+                "explored_pct": carto_stats.get("explored_pct", 0.0),
                 "chunk_file": latest_chunk.name if latest_chunk else None,
             },
         }

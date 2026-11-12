@@ -4245,6 +4245,201 @@ table.data-table tr:hover td {
     transform: scale(0.96);
 }
 
+.map-tool-divider {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.12);
+    margin: 0.15rem 0.2rem;
+}
+
+.map-tool-icon-btn.active {
+    background: rgba(14, 165, 233, 0.2) !important;
+    border-color: var(--nordic-cyan) !important;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.4) !important;
+}
+
+.map-tool-icon-btn.is-open {
+    background: rgba(30, 41, 59, 0.98) !important;
+    border-color: var(--nordic-gold) !important;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.4) !important;
+}
+
+/* On-Map Layers & Pin Filters Flyout Menu */
+.map-layers-flyout {
+    position: absolute;
+    top: 92px;
+    left: 52px;
+    z-index: 1002;
+    background: rgba(11, 17, 30, 0.96);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 0.85rem;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8), 0 0 16px rgba(56, 189, 248, 0.15);
+    min-width: 220px;
+    display: none;
+    flex-direction: column;
+    gap: 0.5rem;
+    pointer-events: auto;
+    user-select: none;
+}
+
+.map-layers-flyout.open {
+    display: flex;
+    animation: fadeInFlyout 0.15s ease-out;
+}
+
+@keyframes fadeInFlyout {
+    from { opacity: 0; transform: translateX(-6px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+.layers-flyout-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.85rem;
+    color: var(--text-primary);
+}
+
+.layers-close-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    cursor: pointer;
+    padding: 0.1rem 0.3rem;
+    border-radius: 4px;
+    line-height: 1;
+}
+
+.layers-close-btn:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.layers-section-title {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+
+.layer-flyout-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 0.2rem 0.3rem;
+    border-radius: 4px;
+    transition: background 0.1s ease, color 0.1s ease;
+}
+
+.layer-flyout-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-primary);
+}
+
+.layer-flyout-item input[type="checkbox"] {
+    cursor: pointer;
+    accent-color: var(--nordic-cyan);
+}
+
+.btn-text-xs {
+    background: transparent;
+    border: none;
+    color: var(--nordic-cyan);
+    font-size: 0.68rem;
+    cursor: pointer;
+    padding: 0 0.2rem;
+}
+
+.btn-text-xs:hover {
+    text-decoration: underline;
+}
+
+.layers-pins-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    max-height: 240px;
+    overflow-y: auto;
+    padding-right: 0.2rem;
+}
+
+.layers-pins-grid::-webkit-scrollbar {
+    width: 4px;
+}
+.layers-pins-grid::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+}
+
+/* Cartography Map Pin Markers (Leaflet DivIcon) */
+.carto-pin-marker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    cursor: pointer;
+    transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.carto-pin-marker:hover {
+    transform: scale(1.3) !important;
+    z-index: 9999 !important;
+}
+
+.carto-pin-badge {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1.5px solid var(--pin-color, #a855f7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.7), 0 0 6px var(--pin-color, #a855f7);
+}
+
+.carto-pin-marker.is-checked .carto-pin-badge {
+    opacity: 0.6;
+    border-style: dashed;
+}
+
+.carto-pin-marker.is-checked::after {
+    content: "✕";
+    position: absolute;
+    color: #ef4444;
+    font-size: 0.9rem;
+    font-weight: 900;
+    text-shadow: 0 0 3px #000;
+}
+
+.carto-pin-label {
+    position: absolute;
+    bottom: -16px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: #f1f5f9;
+    background: rgba(10, 15, 28, 0.85);
+    padding: 0.05rem 0.35rem;
+    border-radius: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    pointer-events: none;
+    text-shadow: 0 1px 2px #000;
+}
+
 /* Fullscreen Map Mode */
 #map-viewport-wrapper:fullscreen,
 #map-viewport-wrapper:-webkit-full-screen {

@@ -41,7 +41,7 @@ from core.backups import (
 from core.config import load_config
 from core.events import EVENT_BUS
 from core.logs import log_stream_generator
-from core.map import get_world_map_data
+from core.map import get_fog_overlay_png, get_world_map_data
 from core.paths import SERVER_HISTORY_LOG
 from core.players import PLAYER_TRACKER
 from core.playit import start_playit_monitor
@@ -1452,6 +1452,19 @@ async def get_map_telemetry(request: Request):
     if not user:
         raise HTTPException(status_code=401, detail="Unauthorized")
     return get_world_map_data()
+
+
+@app.get("/api/map/fog.png")
+async def get_map_fog_overlay(request: Request):
+    user = get_current_user_from_request(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    png_bytes = get_fog_overlay_png()
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=60"},
+    )
 
 
 @app.post("/api/map/refresh")

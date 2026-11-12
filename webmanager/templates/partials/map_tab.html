@@ -12,10 +12,14 @@
                                 {{ map_data.world_name }}
                             </span>
                         </h2>
-                        <div class="map-meta-sub" style="font-size: 0.78rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.75rem; margin-top: 0.2rem;">
+                        <div class="map-meta-sub" style="font-size: 0.78rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.75rem; margin-top: 0.2rem; flex-wrap: wrap;">
                             <span>Seed: <strong style="color: var(--nordic-gold); font-family: var(--font-mono);">{{ map_data.seed }}</strong></span>
                             <span>&bull;</span>
                             <span>⚡ Portals: <strong style="color: var(--nordic-cyan);" id="map-total-count">{{ map_data.stats.total_portals }}</strong> (<span style="color: #34d399;">{{ map_data.stats.linked_portals }} linked</span>, <span style="color: #fbbf24;">{{ map_data.stats.solo_portals }} solo</span>)</span>
+                            <span>&bull;</span>
+                            <span>🌫️ Explored: <strong style="color: var(--nordic-cyan);" id="map-explored-pct">{{ map_data.stats.explored_pct }}%</strong></span>
+                            <span>&bull;</span>
+                            <span>📍 Pins: <strong style="color: #c084fc;" id="map-pins-count">{{ map_data.stats.total_pins }}</strong></span>
                             <span>&bull;</span>
                             <span>🏛️ Spawn: <strong style="color: var(--text-primary);">[90.8, 36.0]</strong></span>
                         </div>
@@ -26,6 +30,14 @@
             <!-- Layer Toggles & Refresh -->
             <div class="map-toolbar-actions">
                 <div class="map-layer-toggles" style="margin-right: 0.5rem;">
+                    <label class="layer-toggle-label" title="Toggle Cartography Explored Mask (Fog of War)">
+                        <input type="checkbox" id="toggle-layer-fog" checked onchange="toggleMapLayer('fog')">
+                        <span>🌫️ Fog</span>
+                    </label>
+                    <label class="layer-toggle-label" title="Toggle Cartography discovery pins">
+                        <input type="checkbox" id="toggle-layer-pins" checked onchange="toggleMapLayer('pins')">
+                        <span>📍 Pins (<span id="top-pins-count">{{ map_data.stats.total_pins }}</span>)</span>
+                    </label>
                     <label class="layer-toggle-label" title="Toggle portal pins on map">
                         <input type="checkbox" id="toggle-layer-portals" checked onchange="toggleMapLayer('portals')">
                         <span>⚡ Portals</span>
@@ -103,6 +115,69 @@
             <button type="button" class="map-tool-icon-btn" id="map-fullscreen-btn" onclick="toggleMapFullscreen()" title="⛶ Fullscreen (Toggle Fullscreen Map)">
                 ⛶
             </button>
+
+            <div class="map-tool-divider"></div>
+
+            <!-- Quick Layer Toggles below Fullscreen -->
+            <button type="button" 
+                    class="map-tool-icon-btn active" 
+                    id="map-fog-tool-btn" 
+                    onclick="toggleMapLayer('fog')" 
+                    title="🌫️ Fog of War (Toggle Explored Mask)">
+                🌫️
+            </button>
+            <button type="button" 
+                    class="map-tool-icon-btn active" 
+                    id="map-pins-tool-btn" 
+                    onclick="toggleMapLayer('pins')" 
+                    title="📍 Cartography Pins (Toggle all discovery pins)">
+                📍
+            </button>
+            <button type="button" 
+                    class="map-tool-icon-btn" 
+                    id="map-layers-menu-btn" 
+                    onclick="toggleLayersFlyout()" 
+                    title="🥞 Layers & Pin Filters">
+                🥞
+            </button>
+        </div>
+
+        <!-- Layer & Pin Types On-Map Flyout Menu -->
+        <div class="map-layers-flyout" id="map-layers-flyout">
+            <div class="layers-flyout-header">
+                <div style="display: flex; align-items: center; gap: 0.4rem;">
+                    <span style="color: var(--nordic-cyan);">🥞</span>
+                    <strong>Map Layers & Pins</strong>
+                </div>
+                <button type="button" class="layers-close-btn" onclick="toggleLayersFlyout(false)" title="Close menu">✕</button>
+            </div>
+            <div class="layers-flyout-body">
+                <div class="layers-section-title">World Overlays</div>
+                <label class="layer-flyout-item">
+                    <input type="checkbox" id="flyout-layer-fog" checked onchange="toggleMapLayer('fog')">
+                    <span class="flyout-item-label">🌫️ Explored Mask (Fog)</span>
+                </label>
+                <label class="layer-flyout-item">
+                    <input type="checkbox" id="flyout-layer-portals" checked onchange="toggleMapLayer('portals')">
+                    <span class="flyout-item-label">⚡ Active Portals</span>
+                </label>
+                <label class="layer-flyout-item">
+                    <input type="checkbox" id="flyout-layer-lines" checked onchange="toggleMapLayer('lines')">
+                    <span class="flyout-item-label">〰️ Portal Routes</span>
+                </label>
+                <label class="layer-flyout-item">
+                    <input type="checkbox" id="flyout-layer-spawn" checked onchange="toggleMapLayer('spawn')">
+                    <span class="flyout-item-label">🏛️ Spawn Altar</span>
+                </label>
+
+                <div class="layers-section-title" style="margin-top: 0.6rem; display: flex; justify-content: space-between; align-items: center;">
+                    <span>Cartography Pins</span>
+                    <button type="button" class="btn-text-xs" onclick="toggleAllPinCategories()" id="toggle-all-pins-text-btn">All Off</button>
+                </div>
+                <div class="layers-pins-grid" id="layers-pins-grid">
+                    <!-- Populated dynamically by map.js with checkboxes for Bosses, Campfires, Homes, Workbenches, POIs, Portals, Hildir, etc. -->
+                </div>
+            </div>
         </div>
 
         <!-- Interactive Leaflet Canvas Container -->
@@ -138,7 +213,7 @@
     // Initialize map immediately upon tab render (hot-upgrade assets if needed)
     (function() {
         const rawData = {{ map_data | tojson }};
-        const REQUIRED_VER = '3.3';
+        const REQUIRED_VER = '3.4';
 
         function bootMap() {
             if (typeof window.initWorldMap === 'function') {
@@ -152,7 +227,7 @@
             // Ensure latest stylesheet and map controller are loaded even without full page reload
             const cssLink = document.querySelector('link[href*="/static/css/style.css"]');
             if (cssLink) {
-                cssLink.href = '/static/css/style.css?v=2.7';
+                cssLink.href = '/static/css/style.css?v=2.8';
             }
             const script = document.createElement('script');
             script.src = '/static/js/map.js?v=' + REQUIRED_VER;
