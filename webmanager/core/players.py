@@ -47,6 +47,28 @@ def format_duration(seconds: Optional[int]) -> str:
     return f"{days}d {hrs:02d}h"
 
 
+def format_time_ago(seconds: Optional[int]) -> str:
+    """Format elapsed seconds into concise relative time ago (e.g. 'Just now', '15m ago', '2h ago', '3d ago')."""
+    if seconds is None or seconds < 0:
+        return "--"
+    if seconds < 60:
+        return "Just now"
+    minutes = seconds // 60
+    if minutes < 60:
+        return f"{minutes}m ago"
+    hours = minutes // 60
+    if hours < 24:
+        return f"{hours}h ago"
+    days = hours // 24
+    if days < 30:
+        return f"{days}d ago"
+    months = days // 30
+    if months < 12:
+        return f"{months}mo ago"
+    years = days // 365
+    return f"{years}y ago"
+
+
 # Curated palette of unique Viking colors and avatars
 DEFAULT_PLAYER_PALETTES: List[Dict[str, str]] = [
     {"name": "Sky Cyan", "color": "#38bdf8", "avatar": "🛡️"},
@@ -394,6 +416,7 @@ class PlayerTracker:
                 "avatar": init_style["avatar"],
                 "first_seen": ts_str,
                 "last_seen": ts_str,
+                "last_login": ts_str,
                 "is_online": True,
                 "current_session_start": ts_str,
                 "total_playtime_seconds": 0,
@@ -443,6 +466,7 @@ class PlayerTracker:
                 "avatar": init_style["avatar"],
                 "first_seen": ts_str,
                 "last_seen": ts_str,
+                "last_login": ts_str,
                 "is_online": True,
                 "current_session_start": ts_str,
                 "total_playtime_seconds": 0,
@@ -455,6 +479,7 @@ class PlayerTracker:
             if s_id and not player.get("steam_id"):
                 player["steam_id"] = s_id
             player["last_seen"] = ts_str
+            player["last_login"] = ts_str
             if not player.get("is_online", False):
                 player["is_online"] = True
                 player["current_session_start"] = ts_str
@@ -577,6 +602,24 @@ class PlayerTracker:
                 steam_id = data.get("steam_id") or self.player_to_steam_id.get(name)
                 style = self.get_player_style(name, idx)
 
+                # Determine last login timestamp
+                last_login_ts = data.get("last_login")
+                if not last_login_ts:
+                    # Fallback to most recent session login time
+                    p_sess = [s for s in self.sessions if s.get("player_name") == name and s.get("login_time")]
+                    if p_sess:
+                        last_login_ts = p_sess[-1].get("login_time")
+                    else:
+                        last_login_ts = data.get("first_seen")
+
+                # Format relative time since last login
+                time_since_login_str = "--"
+                if last_login_ts and last_login_ts != "--":
+                    ll_dt = parse_timestamp(last_login_ts)
+                    if ll_dt:
+                        diff_sec = max(0, int((now - ll_dt).total_seconds()))
+                        time_since_login_str = format_time_ago(diff_sec)
+
                 all_players_list.append(
                     {
                         "name": name,
@@ -591,6 +634,8 @@ class PlayerTracker:
                         "rgb": style["rgb"],
                         "first_seen": data.get("first_seen", "--"),
                         "last_seen": data.get("last_seen", "--"),
+                        "last_login": last_login_ts or "--",
+                        "time_since_last_login": time_since_login_str,
                         "session_time": session_time_str,
                         "total_playtime": format_duration(data.get("total_playtime_seconds", 0)),
                         "total_sessions": data.get("total_sessions", 0),

@@ -89,6 +89,7 @@
                             <th style="padding: 0.75rem 1rem; text-align: center;">Sessions</th>
                             <th style="padding: 0.75rem 1rem; text-align: center;">💀 Deaths</th>
                             <th style="padding: 0.75rem 1rem; text-align: left;">First Discovered</th>
+                            <th style="padding: 0.75rem 1rem; text-align: left;">Last Login</th>
                             <th style="padding: 0.75rem 1rem; text-align: right;">Last Active</th>
                             {% if user and user.role == 'admin' %}
                             <th style="padding: 0.75rem 1rem; text-align: right; min-width: 155px;">
@@ -107,7 +108,7 @@
                                     <span style="font-size: 1.2rem; line-height: 1;" title="{{ player.name }}'s Viking Sigil">{{ player.avatar }}</span>
                                     <div style="display: flex; flex-direction: column;">
                                         <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                            <strong style="color: {{ player.color }}; font-size: 0.9rem;">{{ player.name }}</strong>
+                                             <strong style="color: {{ player.color }}; font-size: 0.9rem;">{{ player.name }}</strong>
                                             {% if player.is_hidden %}
                                                 <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px dashed rgba(239, 68, 68, 0.4); font-size: 0.68rem; padding: 0.08rem 0.35rem; vertical-align: middle;">
                                                     👁️‍🗨️ Hidden
@@ -148,6 +149,9 @@
                             </td>
                             <td style="padding: 0.65rem 1rem; font-family: var(--font-mono); color: var(--text-secondary); font-size: 0.775rem;">
                                 {{ player.first_seen }}
+                            </td>
+                            <td style="padding: 0.65rem 1rem; font-family: var(--font-mono); color: var(--nordic-amber, #fbbf24); font-size: 0.775rem;" title="Logged in at: {{ player.last_login }}">
+                                {{ player.time_since_last_login }}
                             </td>
                             <td style="padding: 0.65rem 1rem; text-align: right; font-family: var(--font-mono); color: var(--text-secondary); font-size: 0.775rem;">
                                 {{ player.last_seen }}

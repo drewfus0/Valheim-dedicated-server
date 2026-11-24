@@ -152,6 +152,17 @@ class TestPlayersTab(unittest.TestCase):
             # 8. Terminal retains separate sse-connect for logs
             self.assertIn('sse-connect="/api/stream/logs"', resp_base.text)
 
+    def test_realm_adventurers_directory_last_login_column(self):
+        with patch("app.get_current_user_from_request", return_value={"username": "drewfus", "role": "admin"}):
+            resp = self.client.get("/partials/players-tab")
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn("Realm Adventurers Directory", resp.text)
+            self.assertIn("Last Login", resp.text)
+            self.assertIn("Last Active", resp.text)
+            # Verify that time_since_last_login and last_login are populated in table
+            self.assertIn("Drewfus", resp.text)
+            self.assertIn("Logged in at:", resp.text)
+
 
 if __name__ == "__main__":
     unittest.main()
