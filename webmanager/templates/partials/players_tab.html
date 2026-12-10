@@ -1,87 +1,110 @@
-<div id="tab-players" class="tab-panel active" hx-get="/partials/players-tab" hx-trigger="sse:playersUpdated delay:80ms, sse:sessionHistoryUpdated delay:80ms, sse:statusChanged delay:80ms" hx-swap="outerHTML">
-<div id="players-tab-container" style="display: flex; flex-direction: column; gap: 1.5rem;">
-    <!-- Top Summary Telemetry Bar -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem;">
-        <div class="metric-box">
-            <span class="metric-label">Online Vikings</span>
-            <span class="metric-value" style="color: {% if status.players_count and status.players_count > 0 %}#10b981{% else %}var(--text-secondary){% endif %};">
-                {{ status.players_count }} <span style="font-size: 0.8rem; color: var(--text-muted);">/ {{ status.known_players_count }} Known</span>
-            </span>
-        </div>
-        <div class="metric-box">
-            <span class="metric-label">Realm Adventurers</span>
-            <span class="metric-value" style="color: var(--nordic-cyan);">{{ status.known_players_count }}</span>
-        </div>
-        <div class="metric-box">
-            <span class="metric-label">Fallen in Battle</span>
-            <span class="metric-value" style="color: #f87171;">
-                💀 {{ status.total_deaths if status.total_deaths is defined else 0 }}
-            </span>
-        </div>
-        {% if user and user.role == 'admin' %}
-        <div class="metric-box admin-only" title="Hidden Vikings (Admin Telemetry)">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <span class="metric-label">Hidden Vikings</span>
-                <span class="badge-admin-only" style="font-size: 0.65rem; padding: 0.05rem 0.35rem;">Admin</span>
+<div id="tab-players" class="tab-panel active" hx-get="/partials/players-tab"
+    hx-trigger="sse:playersUpdated delay:80ms, sse:sessionHistoryUpdated delay:80ms, sse:statusChanged delay:80ms"
+    hx-swap="outerHTML">
+    <div id="players-tab-container" style="display: flex; flex-direction: column; gap: 1.5rem;">
+        <!-- Top Summary Telemetry Bar -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem;">
+            <div class="metric-box">
+                <span class="metric-label">Online Vikings</span>
+                <span class="metric-value"
+                    style="color: {% if status.players_count and status.players_count > 0 %}#10b981{% else %}var(--text-secondary){% endif %};">
+                    {{ status.players_count }} <span style="font-size: 0.8rem; color: var(--text-muted);">/ {{
+                        status.known_players_count }} Known</span>
+                </span>
             </div>
-            <span class="metric-value" style="color: {% if status.hidden_players_count and status.hidden_players_count > 0 %}#fca5a5{% else %}var(--text-secondary){% endif %};">
-                👁️‍🗨️ {{ status.hidden_players_count if status.hidden_players_count is defined else 0 }}
-            </span>
-        </div>
-        <div class="metric-box admin-only" title="Admin Only Telemetry">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <span class="metric-label">Logged Sessions</span>
-                <span class="badge-admin-only" style="font-size: 0.65rem; padding: 0.05rem 0.35rem;">Admin</span>
+            <div class="metric-box">
+                <span class="metric-label">Realm Adventurers</span>
+                <span class="metric-value" style="color: var(--nordic-cyan);">{{ status.known_players_count }}</span>
             </div>
-            <span class="metric-value" style="color: var(--nordic-gold);">{{ status.player_sessions|length if status.player_sessions else 0 }}</span>
-        </div>
-        {% endif %}
-        <div class="metric-box">
-            <span class="metric-label">Server State</span>
-            <span class="metric-value" style="font-size: 1.05rem; text-transform: capitalize; color: {% if status.status == 'Running' %}#10b981{% else %}#ef4444{% endif %};">
-                <span class="dot {{ status.status }}"></span> {{ status.status }}
-            </span>
-        </div>
-    </div>
-
-    <!-- Active Viking Roster & Activity Card -->
-    {% set panel_id = 'players-tab-roster' %}
-    {% include "partials/player_list.html" %}
-
-    <!-- Realm Adventurers Detailed Directory Table -->
-    <div class="card">
-        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
-            <div class="card-title" style="display: flex; align-items: center; gap: 0.5rem;">
-                <span>⚔️</span> Realm Adventurers Directory
-                {% if user and user.role == 'admin' and status.hidden_players_count and status.hidden_players_count > 0 %}
-                    <span class="badge" style="font-size: 0.7rem; background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px dashed rgba(239, 68, 68, 0.4); padding: 0.1rem 0.45rem;">
-                        {{ status.hidden_players_count }} Hidden
-                    </span>
-                {% endif %}
+            <div class="metric-box">
+                <span class="metric-label">Fallen in Battle</span>
+                <span class="metric-value" style="color: #f87171;">
+                    💀 {{ status.total_deaths if status.total_deaths is defined else 0 }}
+                </span>
             </div>
-            <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                {% if user and user.role == 'admin' and status.hidden_players_count and status.hidden_players_count > 0 %}
-                <!-- Admin filter buttons: All / Visible / Hidden -->
-                <div class="btn-group" style="display: inline-flex; background: var(--bg-tertiary); padding: 2px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
-                    <button type="button" class="player-filter-btn active" onclick="filterPlayerTable('all', this)" style="padding: 0.2rem 0.55rem; font-size: 0.75rem;">All ({{ status.all_players|length }})</button>
-                    <button type="button" class="player-filter-btn" onclick="filterPlayerTable('visible', this)" style="padding: 0.2rem 0.55rem; font-size: 0.75rem;">Visible ({{ status.known_players_count }})</button>
-                    <button type="button" class="player-filter-btn" onclick="filterPlayerTable('hidden', this)" style="padding: 0.2rem 0.55rem; font-size: 0.75rem;">Hidden ({{ status.hidden_players_count }})</button>
+            {% if user and user.role == 'admin' %}
+            <div class="metric-box admin-only" title="Hidden Vikings (Admin Telemetry)">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="metric-label">Hidden Vikings</span>
+                    <span class="badge-admin-only" style="font-size: 0.65rem; padding: 0.05rem 0.35rem;">Admin</span>
                 </div>
-                {% endif %}
-                <span style="font-size: 0.75rem; color: var(--text-secondary);">
-                    {% if user and user.role == 'admin' %}
-                        {{ status.all_players|length if status.all_players else 0 }} Total ({{ status.known_players_count }} Visible)
-                    {% else %}
-                        {{ status.known_players_count }} Vikings Discovered
-                    {% endif %}
+                <span class="metric-value"
+                    style="color: {% if status.hidden_players_count and status.hidden_players_count > 0 %}#fca5a5{% else %}var(--text-secondary){% endif %};">
+                    👁️‍🗨️ {{ status.hidden_players_count if status.hidden_players_count is defined else 0 }}
+                </span>
+            </div>
+            <div class="metric-box admin-only" title="Admin Only Telemetry">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="metric-label">Logged Sessions</span>
+                    <span class="badge-admin-only" style="font-size: 0.65rem; padding: 0.05rem 0.35rem;">Admin</span>
+                </div>
+                <span class="metric-value" style="color: var(--nordic-gold);">{{ status.player_sessions|length if
+                    status.player_sessions else 0 }}</span>
+            </div>
+            {% endif %}
+            <div class="metric-box">
+                <span class="metric-label">Server State</span>
+                <span class="metric-value"
+                    style="font-size: 1.05rem; text-transform: capitalize; color: {% if status.status == 'Running' %}#10b981{% else %}#ef4444{% endif %};">
+                    <span class="dot {{ status.status }}"></span> {{ status.status }}
                 </span>
             </div>
         </div>
 
-        {% if status.all_players and status.all_players|length > 0 and (status.known_players_count > 0 or (user and user.role == 'admin')) %}
-            <div style="overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-surface-elevated);">
-                <table class="table data-table" style="font-size: 0.825rem; width: 100%; margin: 0; border-collapse: separate; border-spacing: 0;">
-                    <thead style="background: var(--bg-surface-elevated); border-bottom: 1px solid var(--border-color);">
+        <!-- Active Viking Roster & Activity Card -->
+        {% set panel_id = 'players-tab-roster' %}
+        {% include "partials/player_list.html" %}
+
+        <!-- Realm Adventurers Detailed Directory Table -->
+        <div class="card">
+            <div class="card-header"
+                style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                <div class="card-title" style="display: flex; align-items: center; gap: 0.5rem;">
+                    <span>⚔️</span> Realm Adventurers Directory
+                    {% if user and user.role == 'admin' and status.hidden_players_count and status.hidden_players_count
+                    > 0 %}
+                    <span class="badge"
+                        style="font-size: 0.7rem; background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px dashed rgba(239, 68, 68, 0.4); padding: 0.1rem 0.45rem;">
+                        {{ status.hidden_players_count }} Hidden
+                    </span>
+                    {% endif %}
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                    {% if user and user.role == 'admin' and status.hidden_players_count and status.hidden_players_count
+                    > 0 %}
+                    <!-- Admin filter buttons: All / Visible / Hidden -->
+                    <div class="btn-group"
+                        style="display: inline-flex; background: var(--bg-tertiary); padding: 2px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
+                        <button type="button" class="player-filter-btn active" onclick="filterPlayerTable('all', this)"
+                            style="padding: 0.2rem 0.55rem; font-size: 0.75rem;">All ({{ status.all_players|length
+                            }})</button>
+                        <button type="button" class="player-filter-btn" onclick="filterPlayerTable('visible', this)"
+                            style="padding: 0.2rem 0.55rem; font-size: 0.75rem;">Visible ({{ status.known_players_count
+                            }})</button>
+                        <button type="button" class="player-filter-btn" onclick="filterPlayerTable('hidden', this)"
+                            style="padding: 0.2rem 0.55rem; font-size: 0.75rem;">Hidden ({{ status.hidden_players_count
+                            }})</button>
+                    </div>
+                    {% endif %}
+                    <span style="font-size: 0.75rem; color: var(--text-secondary);">
+                        {% if user and user.role == 'admin' %}
+                        {{ status.all_players|length if status.all_players else 0 }} Total ({{
+                        status.known_players_count }} Visible)
+                        {% else %}
+                        {{ status.known_players_count }} Vikings Discovered
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+
+            {% if status.all_players and status.all_players|length > 0 and (status.known_players_count > 0 or (user and
+            user.role == 'admin')) %}
+            <div
+                style="overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-surface-elevated);">
+                <table class="table data-table"
+                    style="font-size: 0.825rem; width: 100%; margin: 0; border-collapse: separate; border-spacing: 0;">
+                    <thead
+                        style="background: var(--bg-surface-elevated); border-bottom: 1px solid var(--border-color);">
                         <tr>
                             <th style="padding: 0.75rem 1rem; text-align: left;">🛡️ Viking Adventurer</th>
                             <th style="padding: 0.75rem 1rem; text-align: left;">Status</th>
@@ -93,7 +116,9 @@
                             <th style="padding: 0.75rem 1rem; text-align: right;">Last Active</th>
                             {% if user and user.role == 'admin' %}
                             <th style="padding: 0.75rem 1rem; text-align: right; min-width: 155px;">
-                                <span class="badge-admin-only" style="font-size: 0.65rem; padding: 0.05rem 0.35rem; margin-right: 0.25rem;">Admin</span> Actions
+                                <span class="badge-admin-only"
+                                    style="font-size: 0.65rem; padding: 0.05rem 0.35rem; margin-right: 0.25rem;">Admin</span>
+                                Actions
                             </th>
                             {% endif %}
                         </tr>
@@ -103,106 +128,120 @@
                         {% if not player.is_hidden or (user and user.role == 'admin') %}
                         <tr style="transition: background 0.15s ease; {% if player.is_hidden %}opacity: 0.85; background: rgba(239, 68, 68, 0.04);{% endif %}"
                             data-player-hidden="{{ 'true' if player.is_hidden else 'false' }}">
-                            <td style="padding: 0.65rem 1rem; font-weight: 600; border-left: 3px solid {{ player.color }};">
+                            <td
+                                style="padding: 0.65rem 1rem; font-weight: 600; border-left: 3px solid {{ player.color }};">
                                 <div style="display: flex; align-items: center; gap: 0.55rem;">
-                                    <span style="font-size: 1.2rem; line-height: 1;" title="{{ player.name }}'s Viking Sigil">{{ player.avatar }}</span>
+                                    <span style="font-size: 1.2rem; line-height: 1;"
+                                        title="{{ player.name }}'s Viking Sigil">{{ player.avatar }}</span>
                                     <div style="display: flex; flex-direction: column;">
                                         <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                             <strong style="color: {{ player.color }}; font-size: 0.9rem;">{{ player.name }}</strong>
+                                            <strong style="color: {{ player.color }}; font-size: 0.9rem;">{{ player.name
+                                                }}</strong>
                                             {% if player.is_hidden %}
-                                                <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px dashed rgba(239, 68, 68, 0.4); font-size: 0.68rem; padding: 0.08rem 0.35rem; vertical-align: middle;">
-                                                    👁️‍🗨️ Hidden
-                                                </span>
+                                            <span class="badge"
+                                                style="background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px dashed rgba(239, 68, 68, 0.4); font-size: 0.68rem; padding: 0.08rem 0.35rem; vertical-align: middle;">
+                                                👁️‍🗨️ Hidden
+                                            </span>
                                             {% endif %}
                                         </div>
                                         {% if player.steam_id %}
-                                            <div style="font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); font-weight: normal; margin-top: 0.15rem;">Steam: {{ player.steam_id }}</div>
+                                        <div
+                                            style="font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); font-weight: normal; margin-top: 0.15rem;">
+                                            Steam: {{ player.steam_id }}</div>
                                         {% endif %}
                                     </div>
                                 </div>
                             </td>
                             <td style="padding: 0.65rem 1rem;">
                                 {% if player.is_online %}
-                                    <span class="badge" style="background: {{ player.bg }}; color: {{ player.color }}; border: 1px solid {{ player.border }}; font-size: 0.75rem; padding: 0.15rem 0.55rem; display: inline-flex; align-items: center; gap: 0.35rem;">
-                                        <span class="viking-pulse online" style="background-color: {{ player.color }}; box-shadow: 0 0 8px {{ player.color }};"></span> Online{% if player.session_time %} ({{ player.session_time }}){% endif %}
-                                    </span>
+                                <span class="badge"
+                                    style="background: {{ player.bg }}; color: {{ player.color }}; border: 1px solid {{ player.border }}; font-size: 0.75rem; padding: 0.15rem 0.55rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+                                    <span class="viking-pulse online"
+                                        style="background-color: {{ player.color }}; box-shadow: 0 0 8px {{ player.color }};"></span>
+                                    Online{% if player.session_time %} ({{ player.session_time }}){% endif %}
+                                </span>
                                 {% else %}
-                                    <span class="badge" style="background: rgba(148, 163, 184, 0.1); color: var(--text-muted); border: 1px solid rgba(148, 163, 184, 0.2); font-size: 0.75rem; padding: 0.15rem 0.55rem;">
-                                        Offline
-                                    </span>
+                                <span class="badge"
+                                    style="background: rgba(148, 163, 184, 0.1); color: var(--text-muted); border: 1px solid rgba(148, 163, 184, 0.2); font-size: 0.75rem; padding: 0.15rem 0.55rem;">
+                                    Offline
+                                </span>
                                 {% endif %}
                             </td>
-                            <td style="padding: 0.65rem 1rem; font-family: var(--font-mono); color: var(--nordic-cyan); font-weight: 600;">
+                            <td
+                                style="padding: 0.65rem 1rem; font-family: var(--font-mono); color: var(--nordic-cyan); font-weight: 600;">
                                 {{ player.total_playtime }}
                             </td>
-                            <td style="padding: 0.65rem 1rem; text-align: center; font-family: var(--font-mono); color: var(--nordic-gold);">
+                            <td
+                                style="padding: 0.65rem 1rem; text-align: center; font-family: var(--font-mono); color: var(--nordic-gold);">
                                 {{ player.total_sessions }}
                             </td>
                             <td style="padding: 0.65rem 1rem; text-align: center; font-family: var(--font-mono);">
                                 {% if player.deaths and player.deaths > 0 %}
-                                    <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); font-size: 0.75rem; padding: 0.15rem 0.55rem; font-weight: 600;" title="Fallen {{ player.deaths }} time{% if player.deaths > 1 %}s{% endif %} in battle{% if player.last_death and player.last_death != '--' %} (Last: {{ player.last_death }}){% endif %}">
-                                        💀 {{ player.deaths }}
-                                    </span>
+                                <div class="badge"
+                                    style="background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); font-size: 0.75rem; padding: 0.15rem 0.55rem; font-weight: 600;"
+                                    title="Fallen {{ player.deaths }} time{% if player.deaths > 1 %}s{% endif %} in battle{% if player.last_death and player.last_death != '--' %} (Last: {{ player.last_death }}){% endif %}">
+                                    💀 {{ player.deaths }}
+                                </div>
                                 {% else %}
-                                    <span style="color: var(--text-muted); font-size: 0.8rem;" title="Flawless: 0 Demises">0</span>
+                                <span style="color: var(--text-muted); font-size: 0.8rem;"
+                                    title="Flawless: 0 Demises">0</span>
                                 {% endif %}
                             </td>
-                            <td style="padding: 0.65rem 1rem; font-family: var(--font-mono); color: var(--text-secondary); font-size: 0.775rem;">
+                            <td
+                                style="padding: 0.65rem 1rem; font-family: var(--font-mono); color: var(--text-secondary); font-size: 0.775rem;">
                                 {{ player.first_seen }}
                             </td>
-                            <td style="padding: 0.65rem 1rem; font-family: var(--font-mono); color: var(--nordic-amber, #fbbf24); font-size: 0.775rem;" title="Logged in at: {{ player.last_login }}">
+                            <td style="padding: 0.65rem 1rem; font-family: var(--font-mono); color: var(--nordic-amber, #fbbf24); font-size: 0.775rem;"
+                                title="Logged in at: {{ player.last_login }}">
                                 {{ player.time_since_last_login }}
                             </td>
-                            <td style="padding: 0.65rem 1rem; text-align: right; font-family: var(--font-mono); color: var(--text-secondary); font-size: 0.775rem;">
+                            <td
+                                style="padding: 0.65rem 1rem; text-align: right; font-family: var(--font-mono); color: var(--text-secondary); font-size: 0.775rem;">
                                 {{ player.last_seen }}
                             </td>
                             {% if user and user.role == 'admin' %}
                             <td style="padding: 0.65rem 1rem; text-align: right;">
-                                <div style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.35rem;">
+                                <div
+                                    style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.35rem;">
                                     <!-- Interactive Viking Theme Color Picker -->
                                     <form style="margin: 0; display: inline-flex; align-items: center;"
-                                          hx-post="/api/players/set-color/{{ player.name | urlencode }}"
-                                          hx-target="#tab-players"
-                                          hx-swap="outerHTML">
-                                        <label class="player-color-picker-wrap" title="Change {{ player.name }}'s unique theme color">
-                                            <input type="color"
-                                                   name="color"
-                                                   value="{{ player.color }}"
-                                                   onchange="this.form.requestSubmit()"
-                                                   style="opacity: 0; width: 0; height: 0; position: absolute; pointer-events: none;">
-                                            <span class="player-color-dot" style="background-color: {{ player.color }}; box-shadow: 0 0 8px {{ player.glow }};"></span>
-                                            <span style="font-family: var(--font-mono); font-size: 0.72rem; color: {{ player.color }}; font-weight: 600;">{{ player.color }}</span>
+                                        hx-post="/api/players/set-color/{{ player.name | urlencode }}"
+                                        hx-target="#tab-players" hx-swap="outerHTML">
+                                        <label class="player-color-picker-wrap"
+                                            title="Change {{ player.name }}'s unique theme color">
+                                            <input type="color" name="color" value="{{ player.color }}"
+                                                onchange="this.form.requestSubmit()"
+                                                style="opacity: 0; width: 0; height: 0; position: absolute; pointer-events: none;">
+                                            <span class="player-color-dot"
+                                                style="background-color: {{ player.color }}; box-shadow: 0 0 8px {{ player.glow }};"></span>
+                                            <span
+                                                style="font-family: var(--font-mono); font-size: 0.72rem; color: {{ player.color }}; font-weight: 600;">{{
+                                                player.color }}</span>
                                         </label>
                                     </form>
                                     {% if player.is_hidden %}
-                                    <button type="button"
-                                            class="btn btn-secondary btn-sm"
-                                            hx-post="/api/players/unhide/{{ player.name | urlencode }}"
-                                            hx-target="#tab-players"
-                                            hx-swap="outerHTML"
-                                            title="Unhide player (show on public roster)"
-                                            style="padding: 0.2rem 0.5rem; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.25rem; color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4);">
+                                    <button type="button" class="btn btn-secondary btn-sm"
+                                        hx-post="/api/players/unhide/{{ player.name | urlencode }}"
+                                        hx-target="#tab-players" hx-swap="outerHTML"
+                                        title="Unhide player (show on public roster)"
+                                        style="padding: 0.2rem 0.5rem; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.25rem; color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4);">
                                         <span>👁️</span> Unhide
                                     </button>
                                     {% else %}
-                                    <button type="button"
-                                            class="btn btn-secondary btn-sm"
-                                            hx-post="/api/players/hide/{{ player.name | urlencode }}"
-                                            hx-target="#tab-players"
-                                            hx-swap="outerHTML"
-                                            title="Hide player from public roster"
-                                            style="padding: 0.2rem 0.5rem; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.25rem; color: var(--text-secondary);">
+                                    <button type="button" class="btn btn-secondary btn-sm"
+                                        hx-post="/api/players/hide/{{ player.name | urlencode }}"
+                                        hx-target="#tab-players" hx-swap="outerHTML"
+                                        title="Hide player from public roster"
+                                        style="padding: 0.2rem 0.5rem; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.25rem; color: var(--text-secondary);">
                                         <span>👁️‍🗨️</span> Hide
                                     </button>
                                     {% endif %}
-                                    <button type="button"
-                                            class="btn btn-danger btn-sm"
-                                            hx-post="/api/players/delete/{{ player.name | urlencode }}"
-                                            hx-target="#tab-players"
-                                            hx-swap="outerHTML"
-                                            hx-confirm="{% if player.is_online %}⚠️ Player '{{ player.name }}' is currently ONLINE! Deleting will wipe their record and session history from the manager. Proceed?{% else %}Are you sure you want to permanently delete player '{{ player.name }}' and all their session history?{% endif %}"
-                                            title="Permanently delete player record"
-                                            style="padding: 0.2rem 0.5rem; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.25rem;">
+                                    <button type="button" class="btn btn-danger btn-sm"
+                                        hx-post="/api/players/delete/{{ player.name | urlencode }}"
+                                        hx-target="#tab-players" hx-swap="outerHTML"
+                                        hx-confirm="{% if player.is_online %}⚠️ Player '{{ player.name }}' is currently ONLINE! Deleting will wipe their record and session history from the manager. Proceed?{% else %}Are you sure you want to permanently delete player '{{ player.name }}' and all their session history?{% endif %}"
+                                        title="Permanently delete player record"
+                                        style="padding: 0.2rem 0.5rem; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.25rem;">
                                         <span>🗑️</span> Delete
                                     </button>
                                 </div>
@@ -214,63 +253,64 @@
                     </tbody>
                 </table>
             </div>
-        {% else %}
-            <div style="text-align: center; padding: 2rem 1rem; color: var(--text-muted); font-size: 0.875rem; font-style: italic;">
+            {% else %}
+            <div
+                style="text-align: center; padding: 2rem 1rem; color: var(--text-muted); font-size: 0.875rem; font-style: italic;">
                 No adventurers have set foot in Midgard yet. Connect to the server to begin your saga!
             </div>
+            {% endif %}
+        </div>
+
+        <!-- Admin Session History Section -->
+        {% if user and user.role == 'admin' %}
+        {% set embedded_in_players_tab = true %}
+        {% include "partials/session_history.html" %}
         {% endif %}
     </div>
+    <script>
+        window.filterPlayerTable = function (filter, btn) {
+            if (!btn) {
+                btn = document.querySelector(`#players-tab-container .player-filter-btn[data-filter="${filter}"]`);
+            }
+            if (!btn) return;
+            try { sessionStorage.setItem('valheim_players_filter', filter); } catch (e) { }
+            const group = btn.closest('.btn-group');
+            if (group) {
+                group.querySelectorAll('.player-filter-btn').forEach(b => {
+                    b.classList.remove('active');
+                    b.style.background = '';
+                    b.style.color = '';
+                });
+            }
+            btn.classList.add('active');
+            btn.style.background = 'var(--nordic-cyan)';
+            btn.style.color = '#000';
 
-    <!-- Admin Session History Section -->
-    {% if user and user.role == 'admin' %}
-    {% set embedded_in_players_tab = true %}
-    {% include "partials/session_history.html" %}
-    {% endif %}
-</div>
-<script>
-window.filterPlayerTable = function(filter, btn) {
-    if (!btn) {
-        btn = document.querySelector(`#players-tab-container .player-filter-btn[data-filter="${filter}"]`);
-    }
-    if (!btn) return;
-    try { sessionStorage.setItem('valheim_players_filter', filter); } catch (e) {}
-    const group = btn.closest('.btn-group');
-    if (group) {
-        group.querySelectorAll('.player-filter-btn').forEach(b => {
-            b.classList.remove('active');
-            b.style.background = '';
-            b.style.color = '';
-        });
-    }
-    btn.classList.add('active');
-    btn.style.background = 'var(--nordic-cyan)';
-    btn.style.color = '#000';
-
-    const rows = document.querySelectorAll('#players-tab-container tr[data-player-hidden]');
-    rows.forEach(row => {
-        const isHidden = row.getAttribute('data-player-hidden') === 'true';
-        if (filter === 'all') {
-            row.style.display = '';
-        } else if (filter === 'hidden') {
-            row.style.display = isHidden ? '' : 'none';
-        } else if (filter === 'visible') {
-            row.style.display = isHidden ? 'none' : '';
-        }
-    });
-};
-(function restorePlayerFilter() {
-    try {
-        const saved = sessionStorage.getItem('valheim_players_filter');
-        if (saved && saved !== 'all') {
-            const buttons = document.querySelectorAll('#players-tab-container .player-filter-btn');
-            buttons.forEach(btn => {
-                const onclick = btn.getAttribute('onclick') || '';
-                if (onclick.indexOf("'" + saved + "'") !== -1) {
-                    window.filterPlayerTable(saved, btn);
+            const rows = document.querySelectorAll('#players-tab-container tr[data-player-hidden]');
+            rows.forEach(row => {
+                const isHidden = row.getAttribute('data-player-hidden') === 'true';
+                if (filter === 'all') {
+                    row.style.display = '';
+                } else if (filter === 'hidden') {
+                    row.style.display = isHidden ? '' : 'none';
+                } else if (filter === 'visible') {
+                    row.style.display = isHidden ? 'none' : '';
                 }
             });
-        }
-    } catch (e) {}
-})();
-</script>
+        };
+        (function restorePlayerFilter() {
+            try {
+                const saved = sessionStorage.getItem('valheim_players_filter');
+                if (saved && saved !== 'all') {
+                    const buttons = document.querySelectorAll('#players-tab-container .player-filter-btn');
+                    buttons.forEach(btn => {
+                        const onclick = btn.getAttribute('onclick') || '';
+                        if (onclick.indexOf("'" + saved + "'") !== -1) {
+                            window.filterPlayerTable(saved, btn);
+                        }
+                    });
+                }
+            } catch (e) { }
+        })();
+    </script>
 </div>
