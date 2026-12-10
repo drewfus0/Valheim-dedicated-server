@@ -183,9 +183,10 @@ void render_game_tile_and_telemetry(
             float mask_b = 0.0f;
 
             if (h < 29.5f) {
-                if (wz < -4000.0f) {
-                    mask_b = clampf((-wz - 4000.0f) / 4000.0f, 0.0f, 1.0f);
-                }
+                // Authentic Valheim Ashlands boiling-sea arc centered at (0, +4000),
+                // smoothly transitioning across the curved biome == 32 sea boundary (~12000m)
+                float ash_dist = sqrtf(wx * wx + (wz - 4000.0f) * (wz - 4000.0f));
+                mask_b = smoothstepf(11850.0f, 12550.0f, ash_dist);
             } else {
                 if (biome == 1) { // Meadows
                     mask_r = (forest < 1.15f) ? 1.0f : 0.0f;
@@ -266,7 +267,7 @@ void render_game_tile_and_telemetry(
                     float w_ash_g = water_ash_deep_g + (water_ash_g - water_ash_deep_g) * depth_factor;
                     float w_ash_b = water_ash_deep_b + (water_ash_b - water_ash_deep_b) * depth_factor;
 
-                    float ash_t = smoothstepf(0.0f, 1.0f, clampf(mask_b * 20.0f, 0.0f, 1.0f));
+                    float ash_t = mask_b;
                     float w_col_r = w_norm_r + (w_ash_r - w_norm_r) * ash_t;
                     float w_col_g = w_norm_g + (w_ash_g - w_norm_g) * ash_t;
                     float w_col_b = w_norm_b + (w_ash_b - w_norm_b) * ash_t;
